@@ -568,7 +568,7 @@ void PsxSpu::mix_samples(PsxContext& ctx, uint32_t num_frames) {
 }
 
 void PsxSpu::advance_stream(PsxContext& ctx, uint32_t cpu_cycles) {
-    if (!ctx.cdrom || ctx.cdrom->reading) { // a real drive read takes over, as it would on the console
+    if (!ctx.cdrom) {
         streaming = false;
         return;
     }

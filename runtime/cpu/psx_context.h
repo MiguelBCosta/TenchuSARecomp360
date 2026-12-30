@@ -56,7 +56,6 @@ struct PsxContext {
     uint8_t ram[4 * 1024 * 1024] = {};
     uint8_t scratchpad[1024] = {};
     bool ext_ram_enabled = false;
-    bool native_loading = true;      // read game files directly instead of emulating the drive
     uint64_t native_bytes_loaded = 0;
 
     // Interrupt & DMA state
@@ -104,7 +103,6 @@ struct PsxContext {
 
     // Debug flags
     bool trace_bios = false;
-    bool trace_cd = false;
     bool trace_gpu = false;
     bool trace_dispatch = false;
 

@@ -1069,7 +1069,7 @@ int main() {
         CHECK(err_new * 9.0 < err_linear, "XA resampler: at least 3x less error than linear");
     }
 
-    // Native XA stream: one sector per 1/150 s, only the selected channel, yields to the drive.
+    // Native XA stream: one sector per 1/150 s, only the selected channel, can be stopped.
     {
         std::FILE* f = std::fopen("test_xa.tmp", "wb");
         for (int i = 0; i < 4; ++i) {
@@ -1095,10 +1095,8 @@ int main() {
             CHECK(spu.stream_position() == 20u && spu.xa_wr == 0u, "XA stream: nothing before the first period");
             spu.advance_stream(c, 1 + 3 * PsxSpu::kCyclesPerSector);
             CHECK(spu.stream_position() == 24u && spu.xa_wr == 2u * 2352u, "XA stream: only the chosen channel plays");
-            disc.reading = true;
-            spu.advance_stream(c, PsxSpu::kCyclesPerSector);
-            CHECK(!spu.stream_active(), "XA stream: stops when the drive is used");
-            disc.reading = false;
+            spu.stop_stream();
+            CHECK(!spu.stream_active(), "XA stream: stops");
             disc.close_bin();
         }
         std::remove("test_xa.tmp");

@@ -11,7 +11,7 @@
 #include <vector>
 
 static bool native_load(PsxContext& ctx) {
-    if (!ctx.native_loading || !ctx.cdrom) return false;
+    if (!ctx.cdrom) return false;
     const uint32_t dest = ctx.r[4], lba = ctx.r[5], offset = ctx.r[6];
     const int32_t length = (int32_t)ctx.r[7];
     if (length <= 0) return false;

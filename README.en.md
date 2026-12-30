@@ -16,8 +16,7 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 - Xbox button icons in place of the PlayStation ones (optional)
 - Memory card as `.mcr`, saved to the console's storage
 - Plays from the extracted files (a `disc` folder): no `.bin` needed to run
-- Files load directly, without waiting for the CD drive (`--original-cd` restores the old way)
-- Music, voices (XA) and videos (STR) play straight from the files, bypassing the emulated drive
+- **No CD-ROM emulation:** data, music, voices and videos are read straight from the files, with no drive wait
 - Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)
 - Debug menu (optional): invincibility, one-hit kills, unlock all items
 
@@ -58,7 +57,7 @@ Debug menu: hold **LB + RB + Back** (on PC, **Q + E + Space**).
 
 | Folder | Contents |
 |---|---|
-| `runtime/` | PS1 runtime (CPU, GPU, GTE, SPU, CD-ROM, BIOS) and the PC and Xbox 360 platforms |
+| `runtime/` | PS1 runtime (CPU, GPU, GTE, SPU, BIOS), disc reading, replacements for game routines and the PC and Xbox 360 platforms |
 | `tools/` | MIPS → C++ recompiler, disc extraction and build assistant |
 | `tests/` | Unit tests (`test_runtime` and `test_runtime_be`) |
 | `docker/` | Xbox 360 compiler environment, based on [xsdk](https://github.com/xenosworks/xsdk) |

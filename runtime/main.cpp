@@ -75,10 +75,8 @@ int main(int argc, char** argv) {
     disc_path = "game:/tenchu.bin";
 #endif
     bool headless = false;
-    bool original_cd = false;
     bool linear_audio = false;
     bool trace_bios = false;
-    bool trace_cd = false;
     bool trace_dispatch = false;
     uint32_t max_frames = 0;
     uint32_t dump_interval = 30;
@@ -105,7 +103,6 @@ int main(int argc, char** argv) {
         else if (a == "--pgxp-stats") pgxp_stats = true;
         else if (a == "--draw-dist") draw_dist = true;
         else if (a == "--sw-render") sw_render = true;
-        else if (a == "--original-cd") original_cd = true; // load through the emulated drive
         else if (a == "--linear-audio") linear_audio = true; // previous, simpler resampling
         else if (a == "--fog" && i + 1 < argc) {
             fog_intensity = (float)std::strtod(argv[++i], nullptr);
@@ -117,7 +114,6 @@ int main(int argc, char** argv) {
         else if (a == "--memcard2" && i + 1 < argc) memcard2_path = argv[++i];
         else if (a == "--no-memcard") no_memcard = true;
         else if (a == "--trace-bios") trace_bios = true;
-        else if (a == "--trace-cd") trace_cd = true;
         else if (a == "--trace-dispatch") trace_dispatch = true;
         else if (a == "--press" && i + 1 < argc) {
             std::string spec = argv[++i];
@@ -238,7 +234,6 @@ int main(int argc, char** argv) {
     ctx.gte = &gte;
     ctx.pgxp = &pgxp;
     ctx.cdrom = &cdrom;
-    ctx.native_loading = !original_cd;
     spu.high_quality = !linear_audio;
     ctx.mdec = &mdec;
     ctx.spu = &spu;
@@ -248,7 +243,6 @@ int main(int argc, char** argv) {
     ctx.pal = &pal;
     ctx.memcard = &memcard;
     ctx.trace_bios = trace_bios;
-    ctx.trace_cd = trace_cd;
     ctx.trace_dispatch = trace_dispatch;
     ctx.target_frames = max_frames;
 
@@ -300,15 +294,13 @@ int main(int argc, char** argv) {
         break;
     }
 
-    pal_log("[LOADER] bytes read directly=%llu drive commands=%u\n", (unsigned long long)ctx.native_bytes_loaded,
-            cdrom.commands_seen);
-    pal_log("[DONE] frames=%u cycles=%llu gp0_cmds=%llu draw_prims=%llu mdec_mbs=%llu cd_sectors=%llu final_mod=%s final_pc=0x%08X disp=(%d,%d) mode=0x%02X dis=%d dims=%ux%u\n",
+    pal_log("[LOADER] bytes read directly=%llu \n", (unsigned long long)ctx.native_bytes_loaded);
+    pal_log("[DONE] frames=%u cycles=%llu gp0_cmds=%llu draw_prims=%llu mdec_mbs=%llu final_mod=%s final_pc=0x%08X disp=(%d,%d) mode=0x%02X dis=%d dims=%ux%u\n",
             ctx.frame_count,
             (unsigned long long)ctx.cycles,
             (unsigned long long)gpu.gp0_cmds,
             (unsigned long long)gpu.draw_prims,
             (unsigned long long)mdec.macroblocks_decoded,
-            (unsigned long long)cdrom.sectors_read,
             ctx.active_module ? ctx.active_module->name : "none",
             ctx.pc,
             gpu.disp_start_x, gpu.disp_start_y, gpu.disp_mode,

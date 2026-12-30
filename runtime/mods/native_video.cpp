@@ -97,7 +97,7 @@ uint32_t next_frame(PsxContext& ctx, const VideoModule& m) {
 }
 
 bool hook(PsxContext& ctx, uint32_t addr, const VideoModule& m) {
-    if (!ctx.native_loading || !ctx.cdrom) return false;
+    if (!ctx.cdrom) return false;
     if (addr == m.open) open_movie(ctx, m);
     else if (addr == m.next_frame) ctx.r[2] = next_frame(ctx, m);
     else if (addr == m.free_frame) ctx.r[2] = 0;

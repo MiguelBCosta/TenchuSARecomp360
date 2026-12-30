@@ -297,13 +297,6 @@ void PsxBios::update_pad_buffers(PsxContext& ctx) {
 }
 
 void PsxBios::handle_irq_dispatch(PsxContext& ctx, uint32_t irq_mask) {
-    if (ctx.trace_cd && (irq_mask & 4u)) {
-        static uint32_t cd_irq_log = 0;
-        if (++cd_irq_log <= 5) {
-            pal_log("[IRQ] dispatching CDROM irq_mask=0x%X heads=[%08X %08X %08X %08X]\n",
-                    irq_mask, int_rp_head[0], int_rp_head[1], int_rp_head[2], int_rp_head[3]);
-        }
-    }
     // Save full CPU register state (as PS1 exception handler does)
     uint32_t saved_r[32];
     std::memcpy(saved_r, ctx.r, sizeof(saved_r));
@@ -322,9 +315,6 @@ void PsxBios::handle_irq_dispatch(PsxContext& ctx, uint32_t irq_mask) {
             uint32_t func2 = psx_read32(ctx, node + 4); // handler (called if func1 returns != 0)
             uint32_t func1 = psx_read32(ctx, node + 8); // verifier (called first!)
             static uint32_t irq_dbg = 0;
-            if (ctx.trace_cd && (irq_mask & 4u) && ++irq_dbg <= 5) {
-                pal_log("[IRQ node] pri=%d node=0x%08X func1=0x%08X func2=0x%08X\n", pri, node, func1, func2);
-            }
             bool run_func2 = (func1 == 0);
             if (func1 != 0) {
                 ctx.r[31] = 0xFFFF0000u;

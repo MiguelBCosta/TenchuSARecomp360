@@ -1,13 +1,12 @@
 // Replaces the public functions of Sony's CD library (libcd) that the game calls, in all four
-// executables, so that no command reaches the emulated CD-ROM drive. The drive stays in place as
-// a fallback: if a call cannot be served here it runs the original, and any command that still
-// reaches the drive is logged (see PsxCdrom::exec_command).
+// executables. There is no CD-ROM drive behind them (see cd_register_write in cpu/psx_mem.cpp).
 #include "mods/tenchu_enhancements.h"
 
 #include "cdrom/psx_cdrom.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
 #include "platform/pal.h"
+#include "spu/psx_spu.h"
 
 #include <cstring>
 #include <string>
@@ -33,9 +32,7 @@ constexpr int kComplete = 2;
 struct Position {
     uint32_t lba = 0;
     uint8_t mode = 0;
-} position; // what the library would have told the drive
-
-bool drive_busy(const PsxContext& ctx) { return ctx.cdrom->reading || !ctx.cdrom->pending_irqs.empty(); }
+} position; // set by CdControl, used by CdRead
 
 void write_result(PsxContext& ctx, uint32_t at) {
     if (!at) return;
@@ -46,35 +43,21 @@ void write_result(PsxContext& ctx, uint32_t at) {
 uint32_t from_bcd(uint8_t v) { return (uint32_t)((v >> 4) * 10 + (v & 15)); }
 uint8_t to_bcd(uint32_t v) { return (uint8_t)(((v / 10u) << 4) | (v % 10u)); }
 
-// CdControl(command, param, result). Returns false for commands that need the drive itself.
-bool control(PsxContext& ctx) {
+// CdControl(command, param, result). Only the position and the mode matter to later reads.
+void control(PsxContext& ctx) {
     const uint32_t command = ctx.r[4] & 0xFFu, param = ctx.r[5], result = ctx.r[6];
-    switch (command) {
-        case 0x02u: // Setloc
-            if (param) {
-                const uint32_t m = from_bcd(psx_read8(ctx, param)), s = from_bcd(psx_read8(ctx, param + 1u));
-                const uint32_t f = from_bcd(psx_read8(ctx, param + 2u));
-                const uint32_t at = (m * 60u + s) * 75u + f;
-                position.lba = at >= 150u ? at - 150u : 0u;
-                ctx.cdrom->target_lba = position.lba; // in case the drive has to take over
-            }
-            break;
-        case 0x0Eu: // Setmode
-            if (param) {
-                position.mode = psx_read8(ctx, param);
-                ctx.cdrom->mode = position.mode;
-            }
-            break;
-        case 0x01u: case 0x08u: case 0x09u: case 0x0Au: case 0x0Bu: case 0x0Cu: case 0x0Du:
-        case 0x15u: case 0x16u: // status, stop, pause, init, mute, demute, filter, seek
-            if (drive_busy(ctx)) return false; // something is really using the drive: let it through
-            break;
-        default:
-            return false; // reads and anything else need the drive
+    if (command == 0x02u && param) { // Setloc
+        const uint32_t m = from_bcd(psx_read8(ctx, param)), s = from_bcd(psx_read8(ctx, param + 1u));
+        const uint32_t f = from_bcd(psx_read8(ctx, param + 2u));
+        const uint32_t at = (m * 60u + s) * 75u + f;
+        position.lba = at >= 150u ? at - 150u : 0u;
+    } else if (command == 0x0Eu && param) { // Setmode
+        position.mode = psx_read8(ctx, param);
+    } else if (command == 0x06u || command == 0x1Bu) { // ReadN / ReadS: every reader is native
+        pal_log("[CD] unexpected read command 0x%02X at sector %u\n", command, position.lba);
     }
     write_result(ctx, result);
     ctx.r[2] = 1;
-    return true;
 }
 
 // CdRead(sectors, buffer, mode): the data is there at once.
@@ -118,30 +101,39 @@ bool search_file(PsxContext& ctx) {
     return true;
 }
 
-bool hook(PsxContext& ctx, uint32_t addr, const CdLibrary& lib) {
-    if (!ctx.native_loading || !ctx.cdrom) return false;
-    if (addr == lib.control || addr == lib.control_b) return control(ctx);
-    if (addr == lib.control_f) return control(ctx);
-    if (addr == lib.read) return read(ctx);
-    if (addr == lib.search_file) return search_file(ctx);
-    if (addr == lib.init) {
-        // The original runs while the drive is still there as a fallback: it installs the
-        // drive's interrupt handler. Removing the drive means replacing this too.
-        position = Position{};
-        return false;
+// CdInit: nothing to start, but the library also opened the CD audio path of the SPU.
+void init(PsxContext& ctx) {
+    if (ctx.spu) {
+        static const uint32_t kVolumes[] = { 0x1F801D80u, 0x1F801D82u, 0x1F801DB0u, 0x1F801DB2u };
+        for (uint32_t reg : kVolumes) {
+            if (ctx.spu->read_reg16(reg) == 0) ctx.spu->write_reg16(reg, 0x3FFFu);
+        }
+        ctx.spu->write_reg16(0x1F801DAAu, 0xC001u);
     }
-    if (drive_busy(ctx)) return false; // waiting on a real drive operation
-    if (addr == lib.sync || addr == lib.ready) {
+    position = Position{};
+    ctx.r[2] = 1;
+}
+
+bool hook(PsxContext& ctx, uint32_t addr, const CdLibrary& lib) {
+    if (!ctx.cdrom) return false;
+    if (addr == lib.control || addr == lib.control_f || addr == lib.control_b) {
+        control(ctx);
+    } else if (addr == lib.read) {
+        if (!read(ctx)) ctx.r[2] = 0;
+    } else if (addr == lib.search_file) {
+        if (!search_file(ctx)) ctx.r[2] = 0; // CdSearchFile returns null when there is no such file
+    } else if (addr == lib.init) {
+        init(ctx);
+    } else if (addr == lib.sync || addr == lib.ready) {
         write_result(ctx, ctx.r[5]);
         ctx.r[2] = (uint32_t)kComplete;
-        return true;
-    }
-    if (addr == lib.read_sync) {
+    } else if (addr == lib.read_sync) {
         write_result(ctx, ctx.r[5]);
         ctx.r[2] = 0; // no sectors left
-        return true;
+    } else {
+        return false;
     }
-    return false;
+    return true;
 }
 
 } // namespace

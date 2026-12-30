@@ -16,8 +16,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 - Ícones de botões do Xbox no lugar dos do PlayStation (opcional)
 - Memory card em `.mcr`, salvo no armazenamento do console
 - Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
-- Carregamento direto dos arquivos, sem a espera do drive de CD (`--original-cd` volta ao antigo)
-- Músicas, vozes (XA) e vídeos (STR) lidos direto dos arquivos, sem passar pelo drive emulado
+- **Sem emulação de CD-ROM:** dados, músicas, vozes e vídeos são lidos direto dos arquivos, sem a espera do drive
 - Reamostragem de áudio de melhor qualidade em efeitos, música e vídeos (`--linear-audio` volta à antiga)
 - Menu de debug (opcional): imortal, matar com 1 golpe, liberar todos os itens
 
@@ -58,7 +57,7 @@ Menu de debug: segure **LB + RB + Back** (no PC, **Q + E + Espaço**).
 
 | Pasta | Conteúdo |
 |---|---|
-| `runtime/` | Runtime do PS1 (CPU, GPU, GTE, SPU, CD-ROM, BIOS) e plataformas PC e Xbox 360 |
+| `runtime/` | Runtime do PS1 (CPU, GPU, GTE, SPU, BIOS), leitura do disco, substituições das rotinas do jogo e plataformas PC e Xbox 360 |
 | `tools/` | Recompilador MIPS → C++, extração do disco e assistente de compilação |
 | `tests/` | Testes unitários (`test_runtime` e `test_runtime_be`) |
 | `docker/` | Ambiente do compilador Xbox 360, baseado no [xsdk](https://github.com/xenosworks/xsdk) |

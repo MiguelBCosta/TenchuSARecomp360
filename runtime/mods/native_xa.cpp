@@ -130,7 +130,7 @@ void update(PsxContext& ctx, const XaModule& m) {
 }
 
 bool hook(PsxContext& ctx, uint32_t addr, const XaModule& m) {
-    if (!ctx.native_loading || !ctx.cdrom || !ctx.spu) return false;
+    if (!ctx.cdrom || !ctx.spu) return false;
     if (addr == m.play) play(ctx, m);
     else if (addr == m.stop) stop(ctx, m);
     else if (addr == m.update) update(ctx, m);

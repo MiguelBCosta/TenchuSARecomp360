@@ -2,7 +2,6 @@
 #include "cpu/psx_io.h"
 #include "bios/psx_bios.h"
 #include "gpu/psx_gpu.h"
-#include "cdrom/psx_cdrom.h"
 #include "mdec/psx_mdec.h"
 #include "spu/psx_spu.h"
 #include "platform/pal.h"
@@ -21,6 +20,26 @@ PsxFuncPtr PsxModule::lookup(uint32_t addr) const {
         else hi = mid;
     }
     return nullptr;
+}
+
+// There is no CD-ROM drive. Its four registers read as an idle drive, and a command written to
+// them is reported: it would mean part of the game is not served natively yet.
+static uint8_t cd_index = 0;
+
+static uint8_t cd_register_read(uint32_t phys) {
+    return ((phys & 3u) == 0u) ? (uint8_t)(cd_index | 0x18u) : 0u;
+}
+
+static void cd_register_write(const PsxContext& ctx, uint32_t phys, uint8_t val) {
+    if ((phys & 3u) == 0u) {
+        cd_index = val & 3u;
+    } else if ((phys & 3u) == 1u && cd_index == 0u) {
+        static uint32_t reported = 0;
+        if (++reported <= 32u) {
+            pal_log("[CD] ignored drive command 0x%02X pc=0x%08X ra=0x%08X module=%s\n", val, ctx.pc, ctx.r[31],
+                    ctx.active_module ? ctx.active_module->name : "none");
+        }
+    }
 }
 
 void PsxContext::raise_irq(uint32_t bit) {
@@ -86,7 +105,6 @@ bool PsxContext::tick_cycles(uint32_t n) {
     irq_check_countdown -= (int32_t)cyc;
 
     if (timers) timers->tick(*this, cyc);
-    if (cdrom)  cdrom->tick(*this, cyc);
     if (spu)    spu->tick(*this, cyc);
     if (pad)    pad->tick(*this, cyc);
     if (bios)   bios->tick_card_probe(*this, cyc);
@@ -388,7 +406,7 @@ static void psx_dma_exec(PsxContext& ctx, int ch) {
             if (ctx.gpu) ctx.gpu->dma_write(ctx, d.madr, d.bcr, chcr);
             break;
         case 3: // CDROM (CDROM -> RAM)
-            if (ctx.cdrom) ctx.cdrom->dma_read(ctx, d.madr, d.bcr, chcr);
+            // no CD-ROM drive: all reads are served natively (runtime/mods/native_*.cpp)
             break;
         case 4: // SPU (RAM <-> SPU)
             if (ctx.spu) ctx.spu->dma_transfer(ctx, d.madr, d.bcr, chcr);
@@ -455,7 +473,7 @@ uint32_t psx_mmio_read32(PsxContext& ctx, uint32_t phys) {
 
     // CDROM
     if (phys >= 0x1F801800u && phys <= 0x1F801803u) {
-        return ctx.cdrom ? ctx.cdrom->read_reg(ctx, phys) : 0u;
+        return cd_register_read(phys);
     }
 
     // GPU
@@ -490,7 +508,7 @@ uint16_t psx_mmio_read16(PsxContext& ctx, uint32_t phys) {
 
 uint8_t psx_mmio_read8(PsxContext& ctx, uint32_t phys) {
     if (phys >= 0x1F801800u && phys <= 0x1F801803u) {
-        return ctx.cdrom ? ctx.cdrom->read_reg(ctx, phys) : 0u;
+        return cd_register_read(phys);
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
         return ctx.pad ? (uint8_t)ctx.pad->read_reg(phys, 1) : 0u;
@@ -552,7 +570,7 @@ void psx_mmio_write32(PsxContext& ctx, uint32_t phys, uint32_t val) {
 
     // CDROM
     if (phys >= 0x1F801800u && phys <= 0x1F801803u) {
-        if (ctx.cdrom) ctx.cdrom->write_reg(ctx, phys, (uint8_t)(val & 0xFFu));
+        cd_register_write(ctx, phys, (uint8_t)val);
         return;
     }
 
@@ -600,7 +618,7 @@ void psx_mmio_write16(PsxContext& ctx, uint32_t phys, uint16_t val) {
 
 void psx_mmio_write8(PsxContext& ctx, uint32_t phys, uint8_t val) {
     if (phys >= 0x1F801800u && phys <= 0x1F801803u) {
-        if (ctx.cdrom) ctx.cdrom->write_reg(ctx, phys, val);
+        cd_register_write(ctx, phys, (uint8_t)val);
         return;
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
