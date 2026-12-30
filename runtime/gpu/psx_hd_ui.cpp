@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#if TENCHU_MOD_HD_TEXT
+#include "hd_name_font.h"
+#endif
 
 namespace psx_hd_ui {
 
@@ -969,30 +972,69 @@ struct ItemHelp {
     uint32_t hash;
     float x, right; // where the sentence starts and ends in the 244x32 picture
     const char* text;
+    const char* name; // empty for the two warnings
 };
 static constexpr ItemHelp kItemHelp[kItemHelpCount] = {
-    { 0xA3928CC4u, 11.0f, 133.0f, "A deadly thrown weapon." },
-    { 0xC23F2D5Cu, 12.0f, 138.0f, "Scatter to injure pursuers." },
-    { 0xE3F497B3u, 12.0f, 90.0f, "Restores health." },
-    { 0xDF79C244u, 13.0f, 110.0f, "Explodes on impact." },
-    { 0x84298094u, 11.0f, 211.0f, "Generates smoke to obscure and confuse." },
-    { 0x2918F5FDu, 11.0f, 144.0f, "Explodes when stepped on." },
-    { 0xB8384F75u, 11.0f, 210.0f, "Causes temporary paralysis when eaten." },
-    { 0xB94B22D1u, 17.0f, 143.0f, "Use as a trail marker." },
-    { 0xA5EB6349u, 11.0f, 81.0f, "Induces sleep." },
-    { 0x79BDB152u, 10.0f, 213.0f, "Automatically restores health upon death." },
-    { 0x47B6BB65u, 12.0f, 209.0f, "Temporarily disguises you as an enemy." },
-    { 0x35AC426Cu, 12.0f, 211.0f, "Temporarily boosts offense and defense." },
-    { 0x06342FC2u, 11.0f, 196.0f, "Use to instantly move a long distance." },
-    { 0x945C5E24u, 12.0f, 179.0f, "Creates an attention-getting decoy." },
-    { 0x650F8AB9u, 12.0f, 176.0f, "Fires 8 shurikens simultaneously." },
-    { 0x68F68AC7u, 11.0f, 130.0f, "Summons an attack dog." },
-    { 0xE2A0AACCu, 12.0f, 104.0f, "Use to breathe fire." },
-    { 0xB434BAA7u, 12.0f, 198.0f, "Mimics an animal call to fool enemies." },
-    { 0x83D73012u, 11.0f, 235.0f, "Reduces the damage of enemy attack by 30%." },
-    { 0xDEEA069Au, 11.0f, 148.0f, "Can't select any more items." },
-    { 0xF439FE3Du, 11.0f, 203.0f, "Only four kinds of items can be carried." },
+    { 0xA3928CC4u, 11.0f, 133.0f, "A deadly thrown weapon.", "Shuriken" },
+    { 0xC23F2D5Cu, 12.0f, 138.0f, "Scatter to injure pursuers.", "Caltrops" },
+    { 0xE3F497B3u, 12.0f, 90.0f, "Restores health.", "Healing Potion" },
+    { 0xDF79C244u, 13.0f, 110.0f, "Explodes on impact.", "Grenade" },
+    { 0x84298094u, 11.0f, 211.0f, "Generates smoke to obscure and confuse.", "Smoke Bomb" },
+    { 0x2918F5FDu, 11.0f, 144.0f, "Explodes when stepped on.", "Mine" },
+    { 0xB8384F75u, 11.0f, 210.0f, "Causes temporary paralysis when eaten.", "Poison Rice" },
+    { 0xB94B22D1u, 17.0f, 143.0f, "Use as a trail marker.", "Colored Rice" },
+    { 0xA5EB6349u, 11.0f, 81.0f, "Induces sleep.", "Sleeping Gas" },
+    { 0x79BDB152u, 10.0f, 213.0f, "Automatically restores health upon death.", "Resurrection Leaf" },
+    { 0x47B6BB65u, 12.0f, 209.0f, "Temporarily disguises you as an enemy.", "Chameleon Spell" },
+    { 0x35AC426Cu, 12.0f, 211.0f, "Temporarily boosts offense and defense.", "Protection Amulet" },
+    { 0x06342FC2u, 11.0f, 196.0f, "Use to instantly move a long distance.", "Lightfoot Scroll" },
+    { 0x945C5E24u, 12.0f, 179.0f, "Creates an attention-getting decoy.", "Shadow Decoy" },
+    { 0x650F8AB9u, 12.0f, 176.0f, "Fires 8 shurikens simultaneously.", "Super-Shuriken" },
+    { 0x68F68AC7u, 11.0f, 130.0f, "Summons an attack dog.", "Dog Bone" },
+    { 0xE2A0AACCu, 12.0f, 104.0f, "Use to breathe fire.", "Fire-Eater Scroll" },
+    { 0xB434BAA7u, 12.0f, 198.0f, "Mimics an animal call to fool enemies.", "Decoy Whistle" },
+    { 0x83D73012u, 11.0f, 235.0f, "Reduces the damage of enemy attack by 30%.", "Ninja Armor" },
+    { 0xDEEA069Au, 11.0f, 148.0f, "Can't select any more items.", "" },
+    { 0xF439FE3Du, 11.0f, 203.0f, "Only four kinds of items can be carried.", "" },
 };
+
+// Capitals only: a larger one opens each word, smaller ones follow, as in the original lettering.
+static void draw_item_name(uint32_t* out_argb, const char* name, float left, float right, float baseline,
+                           float cap, uint32_t colour) {
+    using hd_name_font::kGlyphs;
+    Canvas c{ out_argb, (int32_t)kItemHelpW, (int32_t)kItemHelpH };
+    const float big = cap / (float)-kGlyphs['H' - hd_name_font::kFirst].by;
+    constexpr float kSmall = 0.78f;
+    auto glyph = [](char ch) -> const hd_ui_atlas::Glyph& {
+        const uint32_t cp = (uint32_t)(uint8_t)((ch >= 'a' && ch <= 'z') ? ch - 32 : ch);
+        return kGlyphs[cp - hd_name_font::kFirst];
+    };
+    // Width of the ink at size `big` and no horizontal fitting.
+    float pen = 0.0f, first = 0.0f, last = 0.0f;
+    bool start = true;
+    for (const char* p = name; *p; ++p) {
+        const hd_ui_atlas::Glyph& g = glyph(*p);
+        const float size = start ? big : big * kSmall;
+        if (p == name) first = g.bx * size;
+        last = pen + (g.bx + g.w) * size;
+        pen += g.adv * size;
+        start = (*p == ' ' || *p == '-');
+    }
+    const float fit = (right - left) / std::max(1.0f, last - first);
+    pen = left - first * fit;
+    start = true;
+    for (const char* p = name; *p; ++p) {
+        const hd_ui_atlas::Glyph& g = glyph(*p);
+        const float size = start ? big : big * kSmall;
+        if (g.w > 0 && g.h > 0 && (uint32_t)g.w * g.h <= sizeof(g_glyph_buf)) {
+            decode_packbits(hd_name_font::kBlob, g.off, (uint32_t)g.w * g.h, g_glyph_buf);
+            draw_glyph_scaled(c, g_glyph_buf, g.w, g.h, pen + g.bx * size * fit, baseline + g.by * size,
+                              size * fit, size, colour, 1.0f, 0, (int32_t)kItemHelpW);
+        }
+        pen += g.adv * size * fit;
+        start = (*p == ' ' || *p == '-');
+    }
+}
 
 int find_item_help(const PsxGpu& gpu) {
     uint32_t h = 2166136261u;
@@ -1019,48 +1061,36 @@ void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb) {
         const uint16_t word = gpu.vram[(256u + (uint32_t)y) * PsxGpu::VRAM_W + 640u + (uint32_t)(x >> 2)];
         return clut[(word >> ((x & 3) * 4)) & 15u]; // 4-bit picture
     };
-    // The name is one flat colour; its darker edge pixels are the original anti-aliasing, so
-    // brightness is read as coverage. Its contour is then redrawn smooth at the high resolution.
+    // The name is redrawn with a marker face. Its place, size and colour come from the original:
+    // the box of the lettering, its baseline and the average of its brightest pixels.
     float top = 0.0f;
     for (int y = 0; y < kNameRows; ++y) {
         for (int x = 0; x < 244; ++x) top = std::max(top, (float)((texel(x, y) >> 10) & 31u));
     }
     float ink[3] = {}, inked = 0.0f;
-    static float cover[kNameRows][244];
+    int x0 = 244, x1 = 0, y0 = kNameRows, row_count[kNameRows] = {}, row_max = 0;
     for (int y = 0; y < kNameRows; ++y) {
         for (int x = 0; x < 244; ++x) {
             const uint16_t t = texel(x, y);
-            const float blue = (float)((t >> 10) & 31u);
-            cover[y][x] = (t != 0u && top > 0.0f) ? blue / top : 0.0f;
-            if (cover[y][x] < 0.9f) continue;
+            if (t == 0u || (float)((t >> 10) & 31u) < 0.5f * top) continue;
+            x0 = std::min(x0, x);
+            x1 = std::max(x1, x + 1);
+            y0 = std::min(y0, y);
+            row_max = std::max(row_max, ++row_count[y]);
+            if ((float)((t >> 10) & 31u) < 0.9f * top) continue;
             for (int ch = 0; ch < 3; ++ch) ink[ch] += (float)(((t >> (5 * ch)) & 31u) * 255u / 31u);
             inked += 1.0f;
         }
     }
-    if (inked > 0.0f) {
-        const uint32_t rgb = ((uint32_t)(ink[0] / inked) << 16) | ((uint32_t)(ink[1] / inked) << 8) |
-                             (uint32_t)(ink[2] / inked);
-        constexpr float kSpread = 0.40f, kLevel = 0.45f, kEdge = 0.07f;
-        for (int py = 0; py < kNameRows * 4; ++py) {
-            const float sy = (py + 0.5f) / kScale - 0.5f;
-            for (int px = 0; px < 244 * 4; ++px) {
-                const float sx = (px + 0.5f) / kScale - 0.5f;
-                const int x0 = (int)std::floor(sx), y0 = (int)std::floor(sy);
-                float sum = 0.0f, total = 0.0f;
-                for (int dy = -1; dy <= 2; ++dy) {
-                    for (int dx = -1; dx <= 2; ++dx) {
-                        const int x = x0 + dx, y = y0 + dy;
-                        const float d2 = (sx - x) * (sx - x) + (sy - y) * (sy - y);
-                        const float w = std::exp(-d2 / (2.0f * kSpread * kSpread));
-                        total += w;
-                        if (x >= 0 && x < 244 && y >= 0 && y < kNameRows) sum += w * cover[y][x];
-                    }
-                }
-                float a = std::clamp((sum / total - (kLevel - kEdge)) / (2.0f * kEdge), 0.0f, 1.0f);
-                a = a * a * (3.0f - 2.0f * a);
-                if (a > 0.0f) out_argb[py * (int)kItemHelpW + px] = ((uint32_t)(a * 255.0f) << 24) | rgb;
-            }
-        }
+    int baseline = y0;
+    for (int y = 0; y < kNameRows; ++y) {
+        if (row_count[y] * 10 >= row_max * 3) baseline = y + 1;
+    }
+    const char* name = kItemHelp[index].name;
+    if (*name && inked > 0.0f && baseline > y0) {
+        const uint32_t colour = 0xFF000000u | ((uint32_t)(ink[0] / inked) << 16) |
+                                ((uint32_t)(ink[1] / inked) << 8) | (uint32_t)(ink[2] / inked);
+        draw_item_name(out_argb, name, x0 * kScale, x1 * kScale, baseline * kScale, (baseline - y0) * kScale, colour);
     }
 
     const ItemHelp& item = kItemHelp[index];
