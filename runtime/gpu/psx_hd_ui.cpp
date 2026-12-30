@@ -1477,11 +1477,17 @@ struct ArtSlot {
     uint32_t x, y, words, rows, bpp, clut_x, clut_y; // where the game keeps the picture
 };
 struct ArtEntry {
-    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name
+    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank title, 3 small rank title
 };
 static constexpr ArtSlot kArtSlots[] = {
     { 640u, 400u, 296u, 68u, 8u, 640u, 484u },
     { 768u, 256u, 98u, 12u, 4u, 640u, 486u },
+    { 640u, 360u, 64u, 18u, 4u, 640u, 494u },
+    { 960u, 60u, 21u, 24u, 4u, 640u, 487u },
+    { 984u, 60u, 21u, 24u, 4u, 640u, 488u },
+    { 960u, 84u, 21u, 24u, 4u, 640u, 489u },
+    { 984u, 84u, 21u, 24u, 4u, 640u, 490u },
+    { 960u, 108u, 21u, 24u, 4u, 640u, 491u },
 };
 static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 0u, 0u, 0u, 0x20B872AFu },
@@ -1496,6 +1502,16 @@ static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 1u, 1u, 7u, 0xD7FDD89Cu },
     { 1u, 1u, 8u, 0x6A6935DAu },
     { 1u, 1u, 9u, 0xC39B3DA5u },
+    { 2u, 2u, 0u, 0x3B569CAFu },
+    { 2u, 2u, 1u, 0x1DE0A397u },
+    { 2u, 2u, 2u, 0xC670814Du },
+    { 2u, 2u, 3u, 0x0C875A97u },
+    { 2u, 2u, 4u, 0xAE9A255Bu },
+    { 3u, 3u, 0u, 0x8ECCBB39u },
+    { 4u, 3u, 1u, 0xB16C21BEu },
+    { 5u, 3u, 2u, 0x20DDA702u },
+    { 6u, 3u, 3u, 0x568008DDu },
+    { 7u, 3u, 4u, 0x8A428C01u },
 };
 
 int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty, int& width, int& height) {
@@ -1530,8 +1546,11 @@ StageArtInfo stage_art_info(int entry) {
     const ArtSlot& s = kArtSlots[e.slot];
     const uint32_t w = s.words * (16u / s.bpp), h = s.rows;
     if (e.kind == 0u) return { 1024u, 256u, w * 3u / 2u, h * 3u };
-    return { 1024u, 64u, w * 2u, h * 4u };
+    if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
+    if (e.kind == 2u) return { 1024u, 128u, w * 3u, h * 6u };
+    return { 256u, 256u, w * 3u, h * 6u };
 }
+bool stage_art_is_scroll(int entry) { return kArtEntries[entry].kind == 0u; }
 
 void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
     const ArtEntry& e = kArtEntries[entry];
@@ -1582,6 +1601,74 @@ void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
                 for (int ch = 0; ch < 3; ++ch) c[ch] = (uint32_t)std::clamp(rgb[ch] / solid + grain, 0.0f, 255.0f);
                 out_argb[py * (int)info.tex_w + px] =
                     ((uint32_t)(a * 255.0f) << 24) | (c[0] << 16) | (c[1] << 8) | c[2];
+            }
+        }
+        return;
+    }
+
+    if (e.kind >= 2u) { // rank titles: the game's own lettering, its contours redrawn smooth
+        // Two layers: the whole shape in its dark side colour, then the bright face over it.
+        std::vector<float> shape((size_t)w * h, 0.0f), face((size_t)w * h, 0.0f);
+        float dark[3] = {}, dark_n = 0.0f;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const uint16_t t = texel(x, y);
+                if (t == 0u) continue;
+                shape[y * w + x] = 1.0f;
+                if (std::max({ channel(t, 0), channel(t, 1), channel(t, 2) }) > 120.0f) {
+                    face[y * w + x] = 1.0f;
+                } else {
+                    for (int ch = 0; ch < 3; ++ch) dark[ch] += channel(t, ch);
+                    dark_n += 1.0f;
+                }
+            }
+        }
+        const float n = std::max(1.0f, dark_n);
+        constexpr float kSpread = 0.45f, kLevel = 0.45f, kEdge = 0.09f;
+        // The scales are whole numbers, so the weights repeat every kx by ky texels.
+        const int kxi = (int)kx, kyi = (int)ky;
+        float wx[8][4] = {}, wy[8][4] = {};
+        for (int ph = 0; ph < kxi; ++ph) {
+            const float sx = (ph + 0.5f) / kx - 0.5f, f = sx - std::floor(sx);
+            for (int d = 0; d < 4; ++d) wx[ph][d] = std::exp(-(f - (d - 1)) * (f - (d - 1)) / (2.0f * kSpread * kSpread));
+        }
+        for (int ph = 0; ph < kyi; ++ph) {
+            const float sy = (ph + 0.5f) / ky - 0.5f, f = sy - std::floor(sy);
+            for (int d = 0; d < 4; ++d) wy[ph][d] = std::exp(-(f - (d - 1)) * (f - (d - 1)) / (2.0f * kSpread * kSpread));
+        }
+        for (int py = 0; py < (int)info.content_h; ++py) {
+            const float sy = (py + 0.5f) / ky - 0.5f;
+            for (int px = 0; px < (int)info.content_w; ++px) {
+                const float sx = (px + 0.5f) / kx - 0.5f;
+                const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
+                float whole = 0.0f, lit = 0.0f, total = 0.0f, rgb[3] = {}, tinted = 0.0f;
+                for (int dy = -1; dy <= 2; ++dy) {
+                    for (int dx = -1; dx <= 2; ++dx) {
+                        const int x = ix + dx, y = iy + dy;
+                        const float wt = wx[px % kxi][dx + 1] * wy[py % kyi][dy + 1];
+                        total += wt;
+                        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                        whole += wt * shape[y * w + x];
+                        if (face[y * w + x] == 0.0f) continue;
+                        lit += wt;
+                        tinted += wt;
+                        const uint16_t t = texel(x, y);
+                        for (int ch = 0; ch < 3; ++ch) rgb[ch] += wt * channel(t, ch);
+                    }
+                }
+                auto edge = [&](float cover) {
+                    const float a = std::clamp((cover / total - (kLevel - kEdge)) / (2.0f * kEdge), 0.0f, 1.0f);
+                    return a * a * (3.0f - 2.0f * a);
+                };
+                const float a_shape = edge(whole), a_face = tinted > 0.0f ? edge(lit) : 0.0f;
+                const float a = std::max(a_shape, a_face);
+                if (a <= 0.0f) continue;
+                uint32_t c[3];
+                for (int ch = 0; ch < 3; ++ch) {
+                    const float below = dark[ch] / n, above = tinted > 0.0f ? rgb[ch] / tinted : below;
+                    c[ch] = (uint32_t)(below + (above - below) * std::min(1.0f, a_face / a));
+                }
+                out_argb[py * (int)info.tex_w + px] = ((uint32_t)(a * 255.0f) << 24) | (c[0] << 16) | (c[1] << 8) | c[2];
             }
         }
         return;

@@ -622,6 +622,19 @@ bool XenosPsxRenderer::load_custom_background(int which) {
     return true;
 }
 
+// A replacement scroll (mods/fundo_pergaminho.raw): content_w x content_h pixels, A, R, G, B.
+bool XenosPsxRenderer::load_custom_scroll(const psx_hd_ui::StageArtInfo& info, uint32_t* out) {
+    FILE* f = std::fopen("game:\\mods\\fundo_pergaminho.raw", "rb");
+    if (!f) return false;
+    bool whole = true;
+    for (uint32_t y = 0; y < info.content_h && whole; ++y) {
+        whole = std::fread(out + (size_t)y * info.tex_w, sizeof(uint32_t), info.content_w, f) == info.content_w;
+    }
+    std::fclose(f);
+    if (whole) pal_log("[MOD] custom scroll loaded\n");
+    return whole;
+}
+
 int XenosPsxRenderer::ensure_stage_art(const PsxGpu& gpu, int slot) {
     // While an old list is redrawn (hold_textures_) video memory may hold something else.
     if (hold_textures_ || stage_gen_[slot] == gpu.vram_gen) return stage_shown_[slot];
@@ -635,7 +648,9 @@ int XenosPsxRenderer::ensure_stage_art(const PsxGpu& gpu, int slot) {
         return stage_shown_[slot] = -1;
     }
     std::vector<uint32_t> stage((size_t)info.tex_w * info.tex_h);
-    psx_hd_ui::synthesize_stage_art(gpu, art, stage.data());
+    if (!psx_hd_ui::stage_art_is_scroll(art) || !load_custom_scroll(info, stage.data())) {
+        psx_hd_ui::synthesize_stage_art(gpu, art, stage.data());
+    }
     xsdk_texture_upload(&tex, 0, stage.data(), info.tex_w * 4u);
     xsdk_gpu_invalidate(tex.address, tex.size_bytes);
     stage_ready_[art] = true;
