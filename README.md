@@ -15,6 +15,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 - Distância de visão estendida, com neblina
 - Ícones de botões do Xbox no lugar dos do PlayStation (opcional)
 - Memory card em `.mcr`, salvo no armazenamento do console
+- Vibração no Xbox 360 (ligue em *Options > Feedback*)
 - Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
 - **Sem emulação de CD-ROM:** dados, músicas, vozes e vídeos são lidos direto dos arquivos, sem a espera do drive
 - Reamostragem de áudio de melhor qualidade em efeitos, música e vídeos (`--linear-audio` volta à antiga)

@@ -133,6 +133,21 @@ bool PsxContext::tick_cycles(uint32_t n) {
         if (bios) {
             bios->update_pad_buffers(*this);
         }
+        if (pad && pal) {
+            uint8_t act0 = 0, act1 = 0, small = 0, large = 0;
+            if (pad->act_addr && bios && bios->pad_started) {
+                act0 = psx_read8(*this, pad->act_addr);
+                act1 = psx_read8(*this, pad->act_addr + 1u);
+            }
+            pad->motors(frame_count, act0, act1, small, large);
+            if (small != pad->rumble_small || large != pad->rumble_large) {
+                static uint32_t logged = 0;
+                if (++logged <= 16u) pal_log("[PAD] vibration small=%u large=%u frame=%u\n", small, large, frame_count);
+                pad->rumble_small = small;
+                pad->rumble_large = large;
+                pal_set_rumble(*pal, small, large);
+            }
+        }
         if (gpu) {
             if (pal) {
 #if TENCHU_DEBUG_MENU

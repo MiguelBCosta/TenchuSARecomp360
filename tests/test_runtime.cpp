@@ -3,6 +3,7 @@
 #include "gte/psx_gte.h"
 #include "gte/psx_pgxp.h"
 #include "cdrom/psx_cdrom.h"
+#include "cpu/psx_io.h"
 #include "mdec/psx_mdec.h"
 #include "spu/psx_spu.h"
 #include "bios/psx_bios.h"
@@ -1101,6 +1102,20 @@ int main() {
         }
         std::remove("test_xa.tmp");
         std::remove("test_xa.toc");
+    }
+
+    // Vibration: DualShock motor bytes, stopped when the game stops reading the controller.
+    {
+        PsxPad p;
+        uint8_t small = 9, large = 9;
+        p.motors(100, 1, 200, small, large);
+        CHECK(small == 0 && large == 0, "Rumble: nothing before the game registers its motor bytes");
+        p.act_addr = 0x800BC332u;
+        p.polled_frame = 100;
+        p.motors(101, 0x41, 200, small, large);
+        CHECK(small == 1 && large == 200, "Rumble: small motor is bit 0, large motor is a speed");
+        p.motors(130, 1, 200, small, large);
+        CHECK(small == 0 && large == 0, "Rumble: stops when the controller is not read for half a second");
     }
 
     if (g_failures == 0) {

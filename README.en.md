@@ -15,6 +15,7 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 - Extended view distance, with fog
 - Xbox button icons in place of the PlayStation ones (optional)
 - Memory card as `.mcr`, saved to the console's storage
+- Controller vibration on Xbox 360 (turn it on in *Options > Feedback*)
 - Plays from the extracted files (a `disc` folder): no `.bin` needed to run
 - **No CD-ROM emulation:** data, music, voices and videos are read straight from the files, with no drive wait
 - Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)

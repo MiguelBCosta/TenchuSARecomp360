@@ -39,8 +39,8 @@ LIBCD_FUNCS: dict[str, tuple[int, ...]] = {
 for _module, _functions in LIBCD_FUNCS.items():
     HOOKED_FUNCS.setdefault(_module, set()).update(_functions)
 
-# Sony's controller library (native_pad.cpp): StartCom, StopCom, GetState, InfoMode, SetAct,
-# SetMainMode, SetActAlign, InitDirect.
+# Sony's controller library (native_pad.cpp): StartCom, StopCom, GetState, InfoMode,
+# SetActAlign, SetMainMode, SetAct, InitDirect.
 LIBPAD_FUNCS: dict[str, tuple[int, ...]] = {
     "slus": (0x80040FF4, 0x80041014, 0x80041080, 0x80041140, 0x800413B4, 0x800413EC, 0x80041434, 0x80042FA4),
     "menu": (0x8004C1C8, 0x8004C1E8, 0x8004C254, 0x8004C314, 0x8004C588, 0x8004C5C0, 0x8004C608, 0x8004E178),

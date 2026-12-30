@@ -58,6 +58,8 @@ void pal_present_frame(PsxPal& pal, const uint32_t* rgba, uint32_t w, uint32_t h
 void pal_present_gpu(PsxPal& pal, PsxGpu& gpu, uint32_t frame_idx);
 void pal_audio_push(PsxPal& pal, const int16_t* stereo_pcm, uint32_t num_frames);
 void pal_poll_input(PsxPal& pal, PsxInputState& out_state);
+// Controller vibration: small motor on/off, large motor 0..255. No-op without a controller.
+void pal_set_rumble(PsxPal& pal, uint8_t small_on, uint8_t large);
 bool pal_pump_events(PsxPal& pal);
 uint64_t pal_get_time_ms();
 void pal_log(const char* fmt, ...);

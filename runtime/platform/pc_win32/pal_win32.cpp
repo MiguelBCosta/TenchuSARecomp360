@@ -280,6 +280,9 @@ void pal_audio_push(PsxPal& pal, const int16_t* stereo_pcm, uint32_t num_frames)
 #endif
 }
 
+// The PC build reads the keyboard only, so there are no motors to drive.
+void pal_set_rumble(PsxPal&, uint8_t, uint8_t) {}
+
 void pal_poll_input(PsxPal& pal, PsxInputState& out_state) {
     out_state = PsxInputState{};
     if (pal.headless) return;

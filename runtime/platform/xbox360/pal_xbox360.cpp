@@ -584,6 +584,7 @@ bool pal_init(PsxPal& pal, const char* title, uint32_t win_w, uint32_t win_h) {
 }
 
 void pal_shutdown(PsxPal& pal) {
+    pal_set_rumble(pal, 0, 0); // never leave the controller shaking
     auto* st = static_cast<Xbox360PalState*>(pal.platform_data);
     if (!st) return;
 
@@ -830,6 +831,19 @@ void pal_audio_push(PsxPal& pal, const int16_t* stereo_pcm, uint32_t num_frames)
     st->audio_wr.store(wr, std::memory_order_release);
 }
 
+static void set_motors(uint8_t small_on, uint8_t large) {
+    INPUT_VIBRATION v = {};
+    v.left_motor_speed = (uint16_t)(large * 257u);      // low frequency: the DualShock's large motor
+    v.right_motor_speed = small_on ? 0x9000u : 0u;      // high frequency: the small one
+    (void)XamInputSetState(0, 0, &v);
+}
+
+void pal_set_rumble(PsxPal& pal, uint8_t small_on, uint8_t large) {
+    if (!pal.platform_data) return;
+    if (xsdk_system_ui_open()) small_on = large = 0;
+    set_motors(small_on, large);
+}
+
 void pal_poll_input(PsxPal& pal, PsxInputState& out_state) {
     out_state = PsxInputState{};
     auto* st = static_cast<Xbox360PalState*>(pal.platform_data);
@@ -897,6 +911,7 @@ void pal_storage_flush() {}
 void pal_storage_unmount() {}
 bool pal_init(PsxPal&, const char*, uint32_t, uint32_t) { return false; }
 void pal_shutdown(PsxPal&) {}
+void pal_set_rumble(PsxPal&, uint8_t, uint8_t) {}
 void pal_present_frame(PsxPal&, const uint32_t*, uint32_t, uint32_t, uint32_t) {}
 void pal_audio_push(PsxPal&, const int16_t*, uint32_t) {}
 void pal_poll_input(PsxPal&, PsxInputState& out) { out = PsxInputState{}; }

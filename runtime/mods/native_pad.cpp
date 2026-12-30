@@ -2,18 +2,19 @@
 // ENDING and which talked to the serial port byte by byte, about 60 accesses per frame. The
 // host already reads the controller; these functions only hand it to the game.
 //
-// The answers are the ones the original library gave here: a digital pad in port 1, nothing in
-// port 2 (so no analog mode and no vibration).
+// Port 1 answers as a digital pad with a DualShock's two motors, port 2 is empty. The game
+// then writes its own vibration every frame into the buffer it hands to PadSetAct.
 #include "mods/tenchu_enhancements.h"
 
 #include "bios/psx_bios.h"
 #include "cpu/psx_context.h"
+#include "cpu/psx_io.h"
 #include "cpu/psx_mem.h"
 
 namespace {
 
 struct PadLibrary {
-    uint32_t start, stop, get_state, info_mode, set_act, set_main_mode, set_act_align, init_direct;
+    uint32_t start, stop, get_state, info_mode, set_act_align, set_main_mode, set_act, init_direct;
 };
 
 const PadLibrary kSlus = { 0x80040FF4u, 0x80041014u, 0x80041080u, 0x80041140u,
@@ -28,6 +29,8 @@ const PadLibrary kEnding = { 0x80043D08u, 0x80043D28u, 0x80043D94u, 0x80043E54u,
 constexpr uint32_t kBufferBytes = 34u;      // one controller buffer, as the library defines it
 constexpr uint32_t kStateFindDigital = 2u;  // PadStateFindCTP1
 constexpr uint32_t kStateNone = 0u;         // PadStateDiscon
+constexpr uint32_t kInfoModeCurExID = 2u;   // PadInfoMode term asked before choosing the motor format
+constexpr uint32_t kDualShockExId = 7u;
 
 bool hook(PsxContext& ctx, uint32_t addr, const PadLibrary& lib) {
     PsxBios* bios = ctx.bios;
@@ -37,6 +40,7 @@ bool hook(PsxContext& ctx, uint32_t addr, const PadLibrary& lib) {
         bios->pad_buf2 = ctx.r[5];
         bios->pad_len1 = bios->pad_len2 = kBufferBytes;
         bios->pad_started = false;
+        if (ctx.pad) ctx.pad->act_addr = 0;
         for (uint32_t i = 0; i < kBufferBytes; ++i) {
             psx_write8(ctx, bios->pad_buf1 + i, i == 0 ? 0xFFu : 0u);
             psx_write8(ctx, bios->pad_buf2 + i, i == 0 ? 0xFFu : 0u);
@@ -46,12 +50,17 @@ bool hook(PsxContext& ctx, uint32_t addr, const PadLibrary& lib) {
         bios->update_pad_buffers(ctx);
     } else if (addr == lib.stop) {
         bios->pad_started = false;
+        if (ctx.pad) ctx.pad->act_addr = 0;
     } else if (addr == lib.get_state) {
         ctx.r[2] = (ctx.r[4] == 0u) ? kStateFindDigital : kStateNone;
-    } else if (addr == lib.info_mode || addr == lib.set_main_mode) {
-        ctx.r[2] = 0u; // no analog modes to query or switch
-    } else if (addr == lib.set_act || addr == lib.set_act_align) {
-        ctx.r[2] = 0u; // no motors
+        if (ctx.r[4] == 0u && ctx.pad) ctx.pad->polled_frame = ctx.frame_count;
+    } else if (addr == lib.info_mode) {
+        ctx.r[2] = (ctx.r[4] == 0u && ctx.r[5] == kInfoModeCurExID) ? kDualShockExId : 0u;
+    } else if (addr == lib.set_act) { // PadSetAct(port, motor bytes, length)
+        if (ctx.r[4] == 0u && ctx.r[6] >= 2u && ctx.pad) ctx.pad->act_addr = ctx.r[5];
+        ctx.r[2] = 0u;
+    } else if (addr == lib.set_main_mode || addr == lib.set_act_align) {
+        ctx.r[2] = 0u; // no analog mode; the motor order is always small, large
     } else {
         return false;
     }
