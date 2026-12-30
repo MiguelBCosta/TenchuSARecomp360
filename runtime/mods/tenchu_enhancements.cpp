@@ -611,6 +611,8 @@ static bool hook_enemy_sleep_manager(PsxContext& ctx) {
 }
 
 bool tenchu_main_hook(PsxContext& ctx, uint32_t addr) {
+    if (tenchu_native_loader_hook(ctx, addr)) return true;
+
     if (addr == 0x80064038u) {
         // GsSetWorkBase: redirect double-buffered 64 KB packet buffers into 1 MB slots in ext RAM.
         if (ctx.ext_ram_enabled) {

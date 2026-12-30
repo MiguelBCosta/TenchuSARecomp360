@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     disc_path = "game:/tenchu.bin";
 #endif
     bool headless = false;
+    bool original_cd = false;
     bool trace_bios = false;
     bool trace_cd = false;
     bool trace_dispatch = false;
@@ -103,6 +104,7 @@ int main(int argc, char** argv) {
         else if (a == "--pgxp-stats") pgxp_stats = true;
         else if (a == "--draw-dist") draw_dist = true;
         else if (a == "--sw-render") sw_render = true;
+        else if (a == "--original-cd") original_cd = true; // load through the emulated drive
         else if (a == "--fog" && i + 1 < argc) {
             fog_intensity = (float)std::strtod(argv[++i], nullptr);
             if (fog_intensity < 0.0f) fog_intensity = 0.0f;
@@ -234,6 +236,7 @@ int main(int argc, char** argv) {
     ctx.gte = &gte;
     ctx.pgxp = &pgxp;
     ctx.cdrom = &cdrom;
+    ctx.native_loading = !original_cd;
     ctx.mdec = &mdec;
     ctx.spu = &spu;
     ctx.bios = &bios;
@@ -294,6 +297,7 @@ int main(int argc, char** argv) {
         break;
     }
 
+    pal_log("[LOADER] bytes read directly=%llu\n", (unsigned long long)ctx.native_bytes_loaded);
     pal_log("[DONE] frames=%u cycles=%llu gp0_cmds=%llu draw_prims=%llu mdec_mbs=%llu cd_sectors=%llu final_mod=%s final_pc=0x%08X disp=(%d,%d) mode=0x%02X dis=%d dims=%ux%u\n",
             ctx.frame_count,
             (unsigned long long)ctx.cycles,

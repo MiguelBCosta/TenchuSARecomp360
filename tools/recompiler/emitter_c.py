@@ -6,7 +6,10 @@ from .decoder import Insn
 
 # Functions that allow optional runtime enhancement hooks (implemented outside generated/).
 HOOKED_FUNCS: dict[str, set[int]] = {
+    "slus": {0x80019838},  # game file loader (native_loader.cpp)
+    "menu": {0x8002574C},  # game file loader
     "main": {
+        0x8005D6F4,  # game file loader
         0x80028484,  # Enemy vision & Ki meter distance (double-safe above 25000)
         0x800290C8,  # Actor-to-target angle + 2D distance (double-safe)
         0x80029198,  # Find nearest active actor within max range (double-safe)
