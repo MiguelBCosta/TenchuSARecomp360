@@ -12,10 +12,4 @@ static const char* const kStageNames[10] = {
     "Level 9 Reclaim The Castle",         "Level 10 Free The Princess",
 };
 
-// Ranks: the large labels under the stage name, then the small two-line ones.
-static const char* const kRanks[5] = { "THUG", "NOVICE", "NINJA", "MASTER NINJA", "GRAND MASTER" };
-static const char* const kSmallRanks[5][2] = {
-    { "GRAND", "MASTER" }, { "MASTER", "NINJA" }, { "NINJA", "" }, { "NOVICE", "" }, { "THUG", "" },
-};
-
 } // namespace hd_strings

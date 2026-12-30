@@ -101,8 +101,8 @@ void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb);
 static constexpr uint32_t kBeamW = 1024u, kBeamH = 1024u; // the picture is its top-left 704x832
 bool beam_loaded(const PsxGpu& gpu);
 void synthesize_beam(const PsxGpu& gpu, uint32_t* out_argb);
-// Stage selection: the scroll, the stage names and the rank labels, redrawn.
-static constexpr uint32_t kStageArtCount = 22u;
+// Stage selection: the scroll and the stage names, redrawn. The rank labels stay as they are.
+static constexpr uint32_t kStageArtCount = 12u;
 struct StageArtInfo { uint32_t tex_w, tex_h, content_w, content_h; };
 // Which picture does a primitive with this page and palette sample? Returns the slot (or -1),
 // the position of texel (u, v) inside it and its size in texels.

@@ -1477,17 +1477,11 @@ struct ArtSlot {
     uint32_t x, y, words, rows, bpp, clut_x, clut_y; // where the game keeps the picture
 };
 struct ArtEntry {
-    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank, 3 small rank
+    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name
 };
 static constexpr ArtSlot kArtSlots[] = {
     { 640u, 400u, 296u, 68u, 8u, 640u, 484u },
     { 768u, 256u, 98u, 12u, 4u, 640u, 486u },
-    { 640u, 360u, 64u, 18u, 4u, 640u, 494u },
-    { 960u, 60u, 21u, 24u, 4u, 640u, 487u },
-    { 984u, 60u, 21u, 24u, 4u, 640u, 488u },
-    { 960u, 84u, 21u, 24u, 4u, 640u, 489u },
-    { 984u, 84u, 21u, 24u, 4u, 640u, 490u },
-    { 960u, 108u, 21u, 24u, 4u, 640u, 491u },
 };
 static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 0u, 0u, 0u, 0x20B872AFu },
@@ -1502,16 +1496,6 @@ static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 1u, 1u, 7u, 0xD7FDD89Cu },
     { 1u, 1u, 8u, 0x6A6935DAu },
     { 1u, 1u, 9u, 0xC39B3DA5u },
-    { 2u, 2u, 0u, 0x3B569CAFu },
-    { 2u, 2u, 1u, 0x1DE0A397u },
-    { 2u, 2u, 2u, 0xC670814Du },
-    { 2u, 2u, 3u, 0x0C875A97u },
-    { 2u, 2u, 4u, 0xAE9A255Bu },
-    { 3u, 3u, 0u, 0x8ECCBB39u },
-    { 4u, 3u, 1u, 0xB16C21BEu },
-    { 5u, 3u, 2u, 0x20DDA702u },
-    { 6u, 3u, 3u, 0x568008DDu },
-    { 7u, 3u, 4u, 0x8A428C01u },
 };
 
 int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty, int& width, int& height) {
@@ -1546,9 +1530,7 @@ StageArtInfo stage_art_info(int entry) {
     const ArtSlot& s = kArtSlots[e.slot];
     const uint32_t w = s.words * (16u / s.bpp), h = s.rows;
     if (e.kind == 0u) return { 1024u, 256u, w * 3u / 2u, h * 3u };
-    if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
-    if (e.kind == 2u) return { 512u, 128u, w * 2u, h * 4u };
-    return { 256u, 128u, w * 2u, h * 4u };
+    return { 1024u, 64u, w * 2u, h * 4u };
 }
 
 void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
@@ -1626,8 +1608,6 @@ void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
     uint32_t main_colour = 0xFF302008u, best = 0;
     for (int k = 0; k < used; ++k) {
         const uint32_t r = (uint32_t)channel(colours[k], 0), g = (uint32_t)channel(colours[k], 1), b = (uint32_t)channel(colours[k], 2);
-        const bool light = std::max({ r, g, b }) > 120u;
-        if (e.kind != 1u && !light) continue; // ranks: the bright fill, not its dark side
         if (count[k] > best) {
             best = count[k];
             main_colour = 0xFF000000u | (r << 16) | (g << 8) | b;
@@ -1635,35 +1615,18 @@ void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
     }
     Canvas c{ out_argb, (int32_t)info.tex_w, (int32_t)info.tex_h };
     const float left = x0 * kx, right = x1 * kx;
-    if (e.kind == 1u) {
-        const hd_ui_atlas::Glyph* glyphs; uint32_t n; const uint8_t* blob;
-        int32_t asc, desc;
-        get_font_info(FONT_SERIF, glyphs, n, blob, asc, desc);
-        const char* text = hd_strings::kStageNames[e.index];
-        float advance = 0.0f;
-        for (const char* p = text; *p; ++p) advance += (float)glyphs[(uint8_t)*p - 0x20u].adv;
-        // capitals take the picture's height, less the room the descenders need
-        const float cap = (float)(y1 - y0) * ky * 0.78f;
-        const float scale_y = cap / (float)-glyphs['A' - 0x20].by;
-        const float scale_x = std::min(scale_y * 1.1f, (right - left) / std::max(1.0f, advance));
-        draw_text_pass(c, FONT_SERIF, text, left, y0 * ky + cap, scale_x, scale_y, main_colour, 1.0f, 0,
-                       (int32_t)info.tex_w, 0);
-        return;
-    }
-    auto rank = [&](const char* text, float top, float bottom) {
-        const float shadow = kx * 1.5f, base = bottom - ky, cap = (bottom - top) - ky * 1.5f;
-        draw_item_name(c, text, left + shadow, right, base + ky, cap, 0xFF101830u, 1.0f);
-        draw_item_name(c, text, left, right - shadow, base, cap, main_colour, 1.0f);
-    };
-    if (e.kind == 2u) {
-        rank(hd_strings::kRanks[e.index], y0 * ky, y1 * ky);
-    } else if (*hd_strings::kSmallRanks[e.index][1]) {
-        const float mid = (y0 + y1) * 0.5f * ky;
-        rank(hd_strings::kSmallRanks[e.index][0], y0 * ky, mid);
-        rank(hd_strings::kSmallRanks[e.index][1], mid, y1 * ky);
-    } else {
-        rank(hd_strings::kSmallRanks[e.index][0], y0 * ky, y1 * ky);
-    }
+    const hd_ui_atlas::Glyph* glyphs; uint32_t n; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(FONT_SERIF, glyphs, n, blob, asc, desc);
+    const char* text = hd_strings::kStageNames[e.index];
+    float advance = 0.0f;
+    for (const char* p = text; *p; ++p) advance += (float)glyphs[(uint8_t)*p - 0x20u].adv;
+    // capitals take the picture's height, less the room the descenders need
+    const float cap = (float)(y1 - y0) * ky * 0.78f;
+    const float scale_y = cap / (float)-glyphs['A' - 0x20].by;
+    const float scale_x = std::min(scale_y * 1.1f, (right - left) / std::max(1.0f, advance));
+    draw_text_pass(c, FONT_SERIF, text, left, y0 * ky + cap, scale_x, scale_y, main_colour, 1.0f, 0,
+                   (int32_t)info.tex_w, 0);
 }
 
 #endif
