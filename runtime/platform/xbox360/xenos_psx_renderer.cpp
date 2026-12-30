@@ -33,7 +33,7 @@ static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
 static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
 static constexpr int32_t kHdBeamTexId = kHdHeadingTexId + 1;
 static constexpr int32_t kHdCustomBgTexId = kHdBeamTexId + 1; // two: replacement backgrounds in mods/
-static constexpr int32_t kHdStageTexId = kHdCustomBgTexId + 3; // stage selection pictures
+static constexpr int32_t kHdStageTexId = kHdCustomBgTexId + psx_hd_ui::kBackgroundCount; // stage selection pictures
 static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kStageArtCount; // one per item description
 
 struct DrawBatch {
@@ -350,7 +350,7 @@ void XenosPsxRenderer::shutdown() {
         screen_tex_ready_ = false;
         screen_built_ = nullptr;
     }
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < psx_hd_ui::kBackgroundCount; ++i) {
         if (custom_bg_ready_[i]) {
             xsdk_texture_free(&custom_bg_tex_[i]);
             custom_bg_ready_[i] = false;
@@ -567,43 +567,45 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
 }
 
 #if TENCHU_MOD_HD_TEXT
+// Old pictures stay in video memory after their screen is gone, so each place is asked about on
+// its own: the picture being drawn decides, never the first one found.
 bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y, uint16_t clut) {
+    const int place = vram_y == 0u ? (vram_x == 512u ? 0 : 1) : (vram_x == 704u ? 2 : 3);
     // While an old list is redrawn (hold_textures_) video memory may hold something else.
-    if (!hold_textures_ && screen_gen_ != gpu.vram_gen) {
-        screen_gen_ = gpu.vram_gen;
-        screen_shown_ = psx_hd_ui::find_screen_text(gpu, 704u, 256u);
-        if (!screen_shown_) screen_shown_ = psx_hd_ui::find_screen_text(gpu, 512u, 0u);
-        if (!screen_shown_) screen_shown_ = psx_hd_ui::find_screen_text(gpu, 640u, 0u);
-        if (screen_shown_ && screen_shown_ != screen_built_) {
-            if (!screen_tex_ready_) {
-                if (!NT_SUCCESS(xsdk_texture_create(&screen_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
-                                                    psx_hd_ui::kBriefingTexH, 1, true))) {
-                    screen_shown_ = nullptr;
-                    return false;
-                }
-                screen_tex_ready_ = true;
+    if (!hold_textures_ && screen_gen_[place] != gpu.vram_gen) {
+        screen_gen_[place] = gpu.vram_gen;
+        screen_found_[place] = psx_hd_ui::find_screen_text(gpu, vram_x, vram_y);
+    }
+    const psx_hd_ui::ScreenText* found = screen_found_[place];
+    if (!found || !psx_hd_ui::screen_text_is(*found, vram_x, vram_y, clut)) return false;
+    const int which = psx_hd_ui::screen_background_index(*found);
+    if (found != screen_built_) {
+        if (!screen_tex_ready_) {
+            if (!NT_SUCCESS(xsdk_texture_create(&screen_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
+                                                psx_hd_ui::kBriefingTexH, 1, true))) {
+                return false;
             }
-            std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH);
-            const int which = psx_hd_ui::screen_background_index(*screen_shown_);
-            custom_bg_shown_ = load_custom_background(which) ? which : -1;
-            psx_hd_ui::synthesize_screen_text(gpu, *screen_shown_, stage.data(), custom_bg_shown_ < 0);
-            xsdk_texture_upload(&screen_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
-            xsdk_gpu_invalidate(screen_tex_.address, screen_tex_.size_bytes);
-            screen_built_ = screen_shown_;
+            screen_tex_ready_ = true;
         }
+        std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH);
+        psx_hd_ui::synthesize_screen_text(gpu, *found, stage.data(), !load_custom_background(which));
+        xsdk_texture_upload(&screen_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
+        xsdk_gpu_invalidate(screen_tex_.address, screen_tex_.size_bytes);
+        screen_built_ = found;
     }
-    if (screen_shown_) {
-        const int which = psx_hd_ui::screen_background_index(*screen_shown_);
-        custom_bg_shown_ = custom_bg_ready_[which] ? which : -1;
-    }
-    return screen_shown_ && psx_hd_ui::screen_text_is(*screen_shown_, vram_x, vram_y, clut);
+    screen_shown_ = found;
+    custom_bg_shown_ = custom_bg_ready_[which] ? which : -1;
+    return true;
 }
 
 // Replacement pictures made with tools/make_background.py and kept next to the .xex:
 // 0 = item selection, 1 = character selection. 1024x768, bytes in A, R, G, B order.
 bool XenosPsxRenderer::load_custom_background(int which) {
     if (custom_bg_ready_[which]) return true;
-    FILE* f = std::fopen(which == 0 ? "game:\\mods\\fundo_itens.raw" : which == 1 ? "game:\\mods\\fundo_personagem.raw" : "game:\\mods\\fundo_mapa.raw", "rb");
+    char intro[64] = {};
+    if (which >= 3) std::snprintf(intro, sizeof(intro), "game:\\mods\\intro\\st%03d.raw", psx_hd_ui::intro_picture_number(which));
+    FILE* f = std::fopen(which == 0 ? "game:\\mods\\fundo_itens.raw" : which == 1 ? "game:\\mods\\fundo_personagem.raw"
+                         : which == 2 ? "game:\\mods\\fundo_mapa.raw" : intro, "rb");
     if (!f) return false;
     std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH, 0xFF000000u);
     const size_t want = (size_t)psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingH;
@@ -1390,6 +1392,7 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             if (py == 256u && vx >= 704u && vx < 864u && ensure_screen_words(gpu, 704u, py, pr.clut)) bg_x = 704u;
             else if (py == 0u && vx >= 512u && vx < 672u && ensure_screen_words(gpu, 512u, py, pr.clut)) bg_x = 512u;
             else if (py == 0u && vx >= 640u && vx < 960u && ensure_screen_words(gpu, 640u, py, pr.clut)) bg_x = 640u;
+            else if (py == 256u && vx >= 640u && vx < 800u && ensure_screen_words(gpu, 640u, py, pr.clut)) bg_x = 640u;
             if (!bg_x) return;
             // The background is drawn 1:1, so one vertex places the whole picture.
             const float ox = (float)pr.v[0].x - (float)((int)(px - bg_x) * 2 + pr.v[0].u);

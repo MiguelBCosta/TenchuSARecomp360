@@ -127,8 +127,8 @@ private:
     bool beam_shown_ = false;
     uint32_t beam_gen_ = 0;
     bool load_custom_background(int which);
-    XsdkTexture custom_bg_tex_[3] = {};
-    bool custom_bg_ready_[3] = {};
+    XsdkTexture custom_bg_tex_[psx_hd_ui::kBackgroundCount] = {};
+    bool custom_bg_ready_[psx_hd_ui::kBackgroundCount] = {};
     int custom_bg_shown_ = -1;
     XsdkTexture heading_tex_ = {};
     bool heading_ready_ = false;
@@ -136,7 +136,8 @@ private:
     uint32_t heading_gen_ = 0;
     XsdkTexture screen_tex_ = {};
     bool screen_tex_ready_ = false;
-    uint32_t screen_gen_ = 0;
+    uint32_t screen_gen_[4] = {};
+    const psx_hd_ui::ScreenText* screen_found_[4] = {};
     const psx_hd_ui::ScreenText* screen_shown_ = nullptr;
     const psx_hd_ui::ScreenText* screen_built_ = nullptr;
     XsdkTexture digits_tex_ = {};

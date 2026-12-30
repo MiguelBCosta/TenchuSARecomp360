@@ -90,8 +90,11 @@ bool screen_text_is(const ScreenText& screen, uint32_t vram_x, uint32_t vram_y, 
 // Texture of kBriefingW x kBriefingTexH; the picture is its top kBriefingH rows.
 // `erase` covers the original lettering first; pass false over a replacement background.
 void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb, bool erase = true);
-// 0 item selection, 1 character selection, 2 stage map; the picture's width in screen units.
+// 0 item selection, 1 character selection, 2 stage map, 3..12 the stage introductions;
+// the picture's width in screen units.
+static constexpr int kBackgroundCount = 13;
 int screen_background_index(const ScreenText& screen);
+int intro_picture_number(int index); // the game's number of the introduction at index 3..12
 int screen_picture_width(const ScreenText& screen);
 // The "CHARACTER" heading (128x32 4-bit sprite at VRAM (320,64), palette at (320,256)).
 static constexpr uint32_t kHeadingW = 1024u, kHeadingH = 256u;

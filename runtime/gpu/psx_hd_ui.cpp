@@ -1134,11 +1134,24 @@ static constexpr ScreenWord kCharacterWords[] = {
     { "Select", 120, 213, 156, 231, 70, 1 },  { "Cancel", 169, 213, 208, 231, 70, 1 },
 };
 static constexpr ScreenWord kNoWords[] = { { "", 0, 0, 0, 0, 0, 0 } };
+// The still picture behind each stage's introduction (dy = its place in kIntroNumbers).
+static constexpr ScreenWord kIntroWords[] = { { "", 0, 0, 0, 0, 0, 0 } };
+static constexpr int kIntroNumbers[10] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 11 };
 static constexpr ScreenText kScreens[] = {
     { 704u, 256u, 704u, 496u, 54u, 65u, 36u, 15u, 0x8C028D1Eu, 0, kItemWords, 5u },  // @95_SEL_ITEM
     { 704u, 256u, 320u, 511u, 54u, 73u, 36u, 15u, 0x3C145B97u, 8, kItemWords, 5u },  // @95_ITEMSELE
     { 512u, 0u, 320u, 241u, 10u, 192u, 48u, 15u, 0x7D6475DEu, 0, kCharacterWords, 4u }, // @139_PLAY_E
     { 640u, 0u, 640u, 480u, 100u, 100u, 60u, 20u, 0x8B6ED063u, 0, kNoWords, 0u },          // @156_SELECTSTG, 640 wide
+    { 640u, 256u, 640u, 510u, 40u, 100u, 60u, 20u, 0x7A5F28BDu, 0, kIntroWords, 0u }, // @95_ST001
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0xB92B2CBDu, 1, kIntroWords, 0u }, // @95_ST002
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0x8DDEB49Bu, 2, kIntroWords, 0u }, // @95_ST003
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0xB4A56E93u, 3, kIntroWords, 0u }, // @95_ST004
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0x4818B466u, 4, kIntroWords, 0u }, // @95_ST005
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0x711F744Cu, 5, kIntroWords, 0u }, // @95_ST006
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0xD0044197u, 6, kIntroWords, 0u }, // @95_ST007
+    { 640u, 256u, 640u, 511u, 40u, 100u, 60u, 20u, 0x1982DFCCu, 7, kIntroWords, 0u }, // @95_ST008
+    { 640u, 256u, 640u, 11u, 40u, 100u, 60u, 20u, 0xDF8B2C61u, 8, kIntroWords, 0u }, // @95_ST010
+    { 640u, 256u, 640u, 11u, 40u, 100u, 60u, 20u, 0x50E6C493u, 9, kIntroWords, 0u }, // @95_ST011
 };
 
 static uint32_t hash_vram(const PsxGpu& gpu, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
@@ -1193,8 +1206,10 @@ static void paint_word(Canvas& c, const char* text, float left, float right, flo
 }
 
 int screen_background_index(const ScreenText& screen) {
+    if (screen.words == kIntroWords) return 3 + screen.dy;
     return screen.words == kItemWords ? 0 : screen.words == kCharacterWords ? 1 : 2;
 }
+int intro_picture_number(int index) { return kIntroNumbers[index - 3]; }
 int screen_picture_width(const ScreenText& screen) { return screen.words == kNoWords ? 640 : 320; }
 
 void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb, bool erase_old) {

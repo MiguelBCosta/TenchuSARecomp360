@@ -15,6 +15,11 @@ file the game's own photo stays:
 
     python tools/make_background.py photo.png --fase 1
 
+The still picture behind a stage's introduction (mods/intro/stNNN.raw, the game's numbering,
+1 is the first stage):
+
+    python tools/make_background.py picture.png --intro 1
+
     python tools/make_background.py picture.png [dist/xbox360/mods/fundo_itens.raw]
     python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw
 """
@@ -40,7 +45,11 @@ def main():
         r, g, b, a = Image.open(sys.argv[1]).convert("RGBA").resize((888, 204), Image.LANCZOS).split()
         write(os.path.join("dist", "xbox360", "mods", "fundo_pergaminho.raw"), Image.merge("RGBA", (a, r, g, b)).tobytes())
         return
-    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join("dist", "xbox360", "mods", "fundo_itens.raw")
+    if "--intro" in sys.argv:
+        number = int(sys.argv[sys.argv.index("--intro") + 1])
+        out = os.path.join("dist", "xbox360", "mods", "intro", "st%03d.raw" % number)
+    else:
+        out = sys.argv[2] if len(sys.argv) > 2 else os.path.join("dist", "xbox360", "mods", "fundo_itens.raw")
     rgb = Image.open(sys.argv[1]).convert("RGB").resize((WIDTH, HEIGHT), Image.LANCZOS)
     r, g, b = rgb.split()
     argb = Image.merge("RGBA", (Image.new("L", rgb.size, 255), r, g, b)).tobytes()  # A, R, G, B bytes
