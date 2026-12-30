@@ -1608,7 +1608,10 @@ StageArtInfo stage_art_info(int entry) {
     if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
     if (e.kind == 2u) return { 1024u, 128u, w * 3u, h * 6u };
     if (e.kind == 4u) return { 256u, 256u, 192u, 144u }; // one texel per screen pixel
-    if (e.kind == 5u) return { 1024u, 1024u, kTextSize[e.index][0] * 4u * 3u, kTextSize[e.index][1] * 3u };
+    if (e.kind == 5u) { // the longest text is 1056 texels wide
+        const uint32_t cw = kTextSize[e.index][0] * 4u * 3u;
+        return { cw > 1024u ? 2048u : 1024u, 1024u, cw, kTextSize[e.index][1] * 3u };
+    }
     return { 256u, 256u, w * 3u, h * 6u };
 }
 bool stage_art_is_scroll(int entry) { return kArtEntries[entry].kind == 0u; }
