@@ -2,6 +2,11 @@
 
 Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um executável nativo para Windows ou um `.xex` para Xbox 360 RGH.
 
+**[Read in English](README.en.md)**
+
+> [!IMPORTANT]
+> **A maior parte deste projeto foi desenvolvida por inteligência artificial** (assistentes de programação como o Claude, da Anthropic), com direção e testes de uma pessoa. Nem todo o código passou por revisão humana: leia antes de confiar nele ou reutilizá-lo.
+
 **Este repositório não contém nada do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco.
 
 ## O que tem
