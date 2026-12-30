@@ -1477,7 +1477,7 @@ struct ArtSlot {
     uint32_t x, y, words, rows, bpp, clut_x, clut_y; // where the game keeps the picture
 };
 struct ArtEntry {
-    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank title, 3 small rank title
+    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank title, 3 small rank title, 4 stage photo
 };
 static constexpr ArtSlot kArtSlots[] = {
     { 640u, 400u, 296u, 68u, 8u, 640u, 484u },
@@ -1488,6 +1488,7 @@ static constexpr ArtSlot kArtSlots[] = {
     { 960u, 84u, 21u, 24u, 4u, 640u, 489u },
     { 984u, 84u, 21u, 24u, 4u, 640u, 490u },
     { 960u, 108u, 21u, 24u, 4u, 640u, 491u },
+    { 960u, 174u, 32u, 48u, 4u, 640u, 481u }, // stage photos
 };
 static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 0u, 0u, 0u, 0x20B872AFu },
@@ -1512,6 +1513,16 @@ static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 5u, 3u, 2u, 0x20DDA702u },
     { 6u, 3u, 3u, 0x568008DDu },
     { 7u, 3u, 4u, 0x8A428C01u },
+    { 8u, 4u, 0u, 0x889672D2u },
+    { 8u, 4u, 1u, 0xB3C9CDEFu },
+    { 8u, 4u, 2u, 0xE2D76666u },
+    { 8u, 4u, 3u, 0x817CF0D8u },
+    { 8u, 4u, 4u, 0x63F29923u },
+    { 8u, 4u, 5u, 0x5A35DA08u },
+    { 8u, 4u, 6u, 0xF0533907u },
+    { 8u, 4u, 7u, 0xCFAF2BC2u },
+    { 8u, 4u, 8u, 0x2C013AB9u },
+    { 8u, 4u, 9u, 0xBD202F1Cu },
 };
 
 int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty, int& width, int& height) {
@@ -1525,7 +1536,8 @@ int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty
         ty = page_y + v - (int)s.y;
         width = (int)s.words * per_word;
         height = (int)s.rows;
-        if (tx >= 0 && ty >= 0 && tx <= width && ty <= height) return i;
+        // the seventh stage's photo is four texels wider than the others
+        if (tx >= 0 && ty >= 0 && tx <= width + (i == 8 ? 4 : 0) && ty <= height) return i;
     }
     return -1;
 }
@@ -1548,9 +1560,11 @@ StageArtInfo stage_art_info(int entry) {
     if (e.kind == 0u) return { 1024u, 256u, w * 3u / 2u, h * 3u };
     if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
     if (e.kind == 2u) return { 1024u, 128u, w * 3u, h * 6u };
+    if (e.kind == 4u) return { 256u, 256u, 192u, 144u }; // one texel per screen pixel
     return { 256u, 256u, w * 3u, h * 6u };
 }
 bool stage_art_is_scroll(int entry) { return kArtEntries[entry].kind == 0u; }
+int stage_art_photo(int entry) { return kArtEntries[entry].kind == 4u ? (int)kArtEntries[entry].index + 1 : 0; }
 
 void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
     const ArtEntry& e = kArtEntries[entry];

@@ -117,11 +117,11 @@ private:
     bool ensure_heading(const PsxGpu& gpu);
     bool ensure_beam(const PsxGpu& gpu);
     int ensure_stage_art(const PsxGpu& gpu, int slot); // entry on screen, or -1
-    bool load_custom_scroll(const psx_hd_ui::StageArtInfo& info, uint32_t* out);
+    bool load_custom_picture(const char* path, const psx_hd_ui::StageArtInfo& info, uint32_t* out);
     XsdkTexture stage_tex_[psx_hd_ui::kStageArtCount] = {};
     bool stage_ready_[psx_hd_ui::kStageArtCount] = {};
-    uint32_t stage_gen_[8] = {};
-    int stage_shown_[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+    uint32_t stage_gen_[9] = {};
+    int stage_shown_[9] = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
     XsdkTexture beam_tex_ = {};
     bool beam_ready_ = false;
     bool beam_shown_ = false;

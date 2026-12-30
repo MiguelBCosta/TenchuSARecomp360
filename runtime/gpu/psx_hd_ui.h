@@ -102,7 +102,7 @@ static constexpr uint32_t kBeamW = 1024u, kBeamH = 1024u; // the picture is its 
 bool beam_loaded(const PsxGpu& gpu);
 void synthesize_beam(const PsxGpu& gpu, uint32_t* out_argb);
 // Stage selection: the scroll, the stage names, and the rank titles (same lettering, smoothed).
-static constexpr uint32_t kStageArtCount = 22u;
+static constexpr uint32_t kStageArtCount = 32u;
 struct StageArtInfo { uint32_t tex_w, tex_h, content_w, content_h; };
 // Which picture does a primitive with this page and palette sample? Returns the slot (or -1),
 // the position of texel (u, v) inside it and its size in texels.
@@ -110,6 +110,7 @@ int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty
 int stage_art_identify(const PsxGpu& gpu, int slot); // entry now in video memory, or -1
 StageArtInfo stage_art_info(int entry);
 bool stage_art_is_scroll(int entry);
+int stage_art_photo(int entry); // 1..10 for a stage photo (only replaced from a file), else 0
 void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb);
 // The menu digits "0123456789-:/" (@95_NUMBER.TIM, 12x12 cells at VRAM (384,360)).
 static constexpr uint32_t kDigitsW = 1024u, kDigitsH = 64u;

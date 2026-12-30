@@ -10,6 +10,11 @@ The stage selection scroll (mods/fundo_pergaminho.raw) is 888x204 with transpare
 
     python tools/make_background.py scroll.png --scroll
 
+A stage's photo on the selection scroll (mods/fases/faseNN.raw, shown 192x144); without the
+file the game's own photo stays:
+
+    python tools/make_background.py photo.png --fase 1
+
     python tools/make_background.py picture.png [dist/xbox360/mods/fundo_itens.raw]
     python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw
 """
@@ -24,6 +29,13 @@ WIDTH, HEIGHT = 1024, 768
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if "--fase" in sys.argv:
+        number = int(sys.argv[sys.argv.index("--fase") + 1])
+        rgb = Image.open(sys.argv[1]).convert("RGB").resize((192, 144), Image.LANCZOS)
+        r, g, b = rgb.point(lambda v: int(round(255 * (v / 255.0) ** 0.82))).split()  # it is shown small
+        data = Image.merge("RGBA", (Image.new("L", rgb.size, 255), r, g, b)).tobytes()
+        write(os.path.join("dist", "xbox360", "mods", "fases", "fase%02d.raw" % number), data)
+        return
     if "--scroll" in sys.argv:
         r, g, b, a = Image.open(sys.argv[1]).convert("RGBA").resize((888, 204), Image.LANCZOS).split()
         write(os.path.join("dist", "xbox360", "mods", "fundo_pergaminho.raw"), Image.merge("RGBA", (a, r, g, b)).tobytes())

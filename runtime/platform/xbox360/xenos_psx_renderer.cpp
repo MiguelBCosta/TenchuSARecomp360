@@ -622,16 +622,16 @@ bool XenosPsxRenderer::load_custom_background(int which) {
     return true;
 }
 
-// A replacement scroll (mods/fundo_pergaminho.raw): content_w x content_h pixels, A, R, G, B.
-bool XenosPsxRenderer::load_custom_scroll(const psx_hd_ui::StageArtInfo& info, uint32_t* out) {
-    FILE* f = std::fopen("game:\\mods\\fundo_pergaminho.raw", "rb");
+// A replacement picture for the stage selection: content_w x content_h pixels, A, R, G, B.
+bool XenosPsxRenderer::load_custom_picture(const char* path, const psx_hd_ui::StageArtInfo& info, uint32_t* out) {
+    FILE* f = std::fopen(path, "rb");
     if (!f) return false;
     bool whole = true;
     for (uint32_t y = 0; y < info.content_h && whole; ++y) {
         whole = std::fread(out + (size_t)y * info.tex_w, sizeof(uint32_t), info.content_w, f) == info.content_w;
     }
     std::fclose(f);
-    if (whole) pal_log("[MOD] custom scroll loaded\n");
+    if (whole) pal_log("[MOD] %s loaded\n", path);
     return whole;
 }
 
@@ -642,14 +642,20 @@ int XenosPsxRenderer::ensure_stage_art(const PsxGpu& gpu, int slot) {
     const int art = psx_hd_ui::stage_art_identify(gpu, slot);
     stage_shown_[slot] = art;
     if (art < 0 || stage_ready_[art]) return art;
+    const int photo = psx_hd_ui::stage_art_photo(art);
     const psx_hd_ui::StageArtInfo info = psx_hd_ui::stage_art_info(art);
+    std::vector<uint32_t> stage((size_t)info.tex_w * info.tex_h);
+    if (photo) { // without a replacement picture the game's own photo stays
+        char path[64];
+        std::snprintf(path, sizeof(path), "game:\\mods\\fases\\fase%02d.raw", photo);
+        if (!load_custom_picture(path, info, stage.data())) return stage_shown_[slot] = -1;
+    } else if (!psx_hd_ui::stage_art_is_scroll(art) ||
+               !load_custom_picture("game:\\mods\\fundo_pergaminho.raw", info, stage.data())) {
+        psx_hd_ui::synthesize_stage_art(gpu, art, stage.data());
+    }
     XsdkTexture& tex = stage_tex_[art];
     if (!NT_SUCCESS(xsdk_texture_create(&tex, XSDK_FORMAT_A8R8G8B8, info.tex_w, info.tex_h, 1, true))) {
         return stage_shown_[slot] = -1;
-    }
-    std::vector<uint32_t> stage((size_t)info.tex_w * info.tex_h);
-    if (!psx_hd_ui::stage_art_is_scroll(art) || !load_custom_scroll(info, stage.data())) {
-        psx_hd_ui::synthesize_stage_art(gpu, art, stage.data());
     }
     xsdk_texture_upload(&tex, 0, stage.data(), info.tex_w * 4u);
     xsdk_gpu_invalidate(tex.address, tex.size_bytes);
