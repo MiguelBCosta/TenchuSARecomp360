@@ -87,6 +87,8 @@ struct PsxGpu {
 
     uint32_t active_hw_slot_for_y(int32_t y) const;
     void mark_vram_dirty(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+    // Flags shown draw lists whose textures this write destroys (see PsxHwSlot::stale).
+    void mark_stale_slots(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
     void update_display_dims();
     void reset();
 

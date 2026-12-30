@@ -1130,6 +1130,21 @@ int main() {
         CHECK(g.draw_off_x == 16 && g.draw_off_y == 240, "GPU DMA follows the RAM mirror with extended RAM");
     }
 
+    // A shown draw list is stale only when its own texels or palette are overwritten.
+    {
+        PsxHwSlot slot;
+        PsxHwPrim p = {};
+        p.flags = PSX_HW_TEXTURED;
+        p.tpage = 0x0015; // page x=320, y=256, 4-bit
+        p.clut = (uint16_t)((487u << 6) | 21u); // x=336, y=487
+        p.v[0].u = 0; p.v[0].v = 0; p.v[1].u = 63; p.v[1].v = 0; p.v[2].u = 0; p.v[2].v = 31;
+        slot.prims.push_back(p);
+        CHECK(slot.samples(320, 256, 1, 1) && slot.samples(330, 270, 8, 8), "Stale check: texel overwrite");
+        CHECK(slot.samples(336, 487, 16, 1), "Stale check: palette overwrite");
+        CHECK(!slot.samples(336, 256, 16, 16) && !slot.samples(320, 288, 16, 16) && !slot.samples(640, 0, 64, 64),
+              "Stale check: unrelated writes are ignored");
+    }
+
     if (g_failures == 0) {
         std::printf("ALL UNIT TESTS PASSED.\n");
         return 0;

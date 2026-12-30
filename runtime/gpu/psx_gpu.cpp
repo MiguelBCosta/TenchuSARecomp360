@@ -132,6 +132,13 @@ void PsxGpu::mark_vram_dirty(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     }
 }
 
+void PsxGpu::mark_stale_slots(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    if (!hw_capture_enabled) return;
+    for (PsxHwSlot& s : hw_slots) {
+        if (s.presented && !s.stale && s.samples((int)x, (int)y, (int)w, (int)h)) s.stale = true;
+    }
+}
+
 uint32_t PsxGpu::active_hw_slot_for_y(int32_t y) const {
     return ((disp_mode & 0x04u) == 0 && y >= 240) ? 1u : 0u;
 }
@@ -151,6 +158,7 @@ void PsxGpu::prepare_hw_slot(uint32_t slot) {
     const uint32_t disp_slot = active_hw_slot_for_y(disp_start_y);
     if (s.presented && slot != disp_slot) {
         s.prims.clear();
+        s.stale = false;
         s.direct_vram_touched = false;
         s.presented = false;
     }
@@ -177,7 +185,10 @@ void PsxGpu::mark_display_vram_touched(uint32_t x, uint32_t y, uint32_t w, uint3
             for (const auto& pr : sl.prims) {
                 if ((pr.flags & PSX_HW_FILL) == 0u) { all_fills = false; break; }
             }
-            if (all_fills) sl.prims.clear();
+            if (all_fills) {
+                sl.prims.clear();
+                sl.stale = false;
+            }
         }
         sl.direct_vram_touched = true;
     };
@@ -331,6 +342,7 @@ void PsxGpu::write_gp0_addr(uint32_t val, uint32_t ram_addr) {
             xfer_mode = VramXfer::None;
             mark_vram_dirty(xfer_x, xfer_y, xfer_w, xfer_h);
             mark_display_vram_touched(xfer_x, xfer_y, xfer_w, xfer_h);
+            mark_stale_slots(xfer_x, xfer_y, xfer_w, xfer_h);
 #if ENABLE_XBOX_BUTTON_TEXTURES
             xbox_tex_patch::on_vram_upload(*this, xfer_x, xfer_y, xfer_w, xfer_h);
 #endif
@@ -495,6 +507,7 @@ void PsxGpu::draw_fill_rect() {
         uint32_t slot = active_hw_slot_for_y((int32_t)y0);
         if (w >= 256u && h >= 200u) {
             hw_slots[slot].prims.clear();
+            hw_slots[slot].stale = false;
             hw_slots[slot].direct_vram_touched = false;
             hw_slots[slot].presented = false;
             hw_slots[slot].origin_y = y0;
@@ -550,6 +563,7 @@ void PsxGpu::draw_vram_copy() {
     }
     mark_vram_dirty(dx, dy, w, h);
     mark_display_vram_touched(dx, dy, w, h);
+    mark_stale_slots(dx, dy, w, h);
 #if ENABLE_HD_UI_TEXTURES
     psx_hd_ui::on_vram_copy(*this, dx, dy, w, h);
 #endif
@@ -640,6 +654,7 @@ void PsxGpu::draw_rect(uint8_t op) {
             prepare_hw_slot(slot);
             if (hw_slots[slot].prims.size() >= 32768u) {
                 hw_slots[slot].prims.clear();
+                hw_slots[slot].stale = false;
             }
             if (hw_slots[slot].prims.empty()) {
                 hw_slots[slot].origin_y = (uint32_t)std::max(0, draw_area_y1);
@@ -823,6 +838,7 @@ void PsxGpu::draw_poly(uint8_t op) {
         prepare_hw_slot(slot);
         if (hw_slots[slot].prims.size() >= 32768u) {
             hw_slots[slot].prims.clear();
+            hw_slots[slot].stale = false;
         }
         if (hw_slots[slot].prims.empty()) {
             hw_slots[slot].origin_y = (uint32_t)std::max(0, draw_area_y1);
@@ -907,6 +923,7 @@ void PsxGpu::draw_line(int32_t x0, int32_t y0, uint32_t c0, int32_t x1, int32_t 
         prepare_hw_slot(slot);
         if (hw_slots[slot].prims.size() >= 32768u) {
             hw_slots[slot].prims.clear();
+            hw_slots[slot].stale = false;
         }
         if (hw_slots[slot].prims.empty()) {
             hw_slots[slot].origin_y = (uint32_t)std::max(0, draw_area_y1);

@@ -55,11 +55,36 @@ struct PsxHwSlot {
     uint32_t origin_y = 0;
     bool direct_vram_touched = false;
     bool presented = false;
+    // A texture or palette this list samples was overwritten after it was shown. Drawing it
+    // again would produce garbage; the console's framebuffer still held the finished picture.
+    bool stale = false;
+
+    // True if a VRAM write to (x, y, w, h) changes texels or palette entries the list reads.
+    bool samples(int x, int y, int w, int h) const {
+        auto hits = [&](int ax, int ay, int aw, int ah) { return ax < x + w && x < ax + aw && ay < y + h && y < ay + ah; };
+        for (const PsxHwPrim& p : prims) {
+            if ((p.flags & PSX_HW_TEXTURED) == 0u || (p.flags & PSX_HW_FILL) != 0u) continue;
+            const int depth = (p.tpage >> 7) & 3; // 0: 4-bit, 1: 8-bit, 2/3: 16-bit
+            const int per_word = depth == 0 ? 4 : depth == 1 ? 2 : 1;
+            int u0 = p.v[0].u, u1 = u0, v0 = p.v[0].v, v1 = v0;
+            for (int i = 1; i < 3; ++i) {
+                if (p.v[i].u < u0) u0 = p.v[i].u;
+                if (p.v[i].u > u1) u1 = p.v[i].u;
+                if (p.v[i].v < v0) v0 = p.v[i].v;
+                if (p.v[i].v > v1) v1 = p.v[i].v;
+            }
+            const int px = (p.tpage & 15) * 64 + u0 / per_word, py = ((p.tpage >> 4) & 1) * 256 + v0;
+            if (hits(px, py, (u1 - u0) / per_word + 1, v1 - v0 + 1)) return true;
+            if (depth < 2 && hits((p.clut & 63) * 16, (p.clut >> 6) & 511, depth == 0 ? 16 : 256, 1)) return true;
+        }
+        return false;
+    }
 
     void reset() {
         prims.clear();
         origin_y = 0;
         direct_vram_touched = false;
         presented = false;
+        stale = false;
     }
 };
