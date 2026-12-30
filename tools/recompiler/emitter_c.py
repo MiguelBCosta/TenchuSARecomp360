@@ -27,6 +27,16 @@ HOOKED_FUNCS: dict[str, set[int]] = {
     },
 }
 
+# The public functions of Sony's CD library, hooked so nothing reaches the drive (native_libcd.cpp).
+LIBCD_FUNCS: dict[str, tuple[int, ...]] = {
+    "slus": (0x8001A8F4, 0x8001AB48, 0x8001AB68, 0x8001ABB0, 0x8001ACEC, 0x8001AE20, 0x8001D814, 0x8001D914, 0x8001C8F4),
+    "run": (0x80114DDC, 0x80116FF0, 0x80117010, 0x80117058, 0x80117194, 0x801172C8, 0x80116CBC, 0x80116DBC, 0x8011798C),
+    "menu": (0x80026808, 0x80026A5C, 0x80026A7C, 0x80026AC4, 0x80026C00, 0x80026D34, 0x80029728, 0x80029828, 0x80028808),
+    "main": (0x8005E918, 0x8005EBBC, 0x8005EBDC, 0x8005EC24, 0x8005ED60, 0x8005EE94, 0x80061898, 0x80061998, 0x80060968),
+}
+for _module, _functions in LIBCD_FUNCS.items():
+    HOOKED_FUNCS.setdefault(_module, set()).update(_functions)
+
 
 def _r_read(reg: int) -> str:
     if reg == 0:

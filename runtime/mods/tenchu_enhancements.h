@@ -17,3 +17,9 @@ bool tenchu_xa_main_hook(PsxContext& ctx, uint32_t addr);
 // native_video.cpp
 bool tenchu_video_slus_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_video_menu_hook(PsxContext& ctx, uint32_t addr);
+// native_libcd.cpp
+bool tenchu_libcd_slus_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_libcd_run_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_libcd_menu_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_libcd_main_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_run_hook(PsxContext& ctx, uint32_t addr);

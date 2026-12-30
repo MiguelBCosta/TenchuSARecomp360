@@ -358,7 +358,10 @@ void PsxCdrom::tick(PsxContext& ctx, uint32_t cpu_cycles) {
 }
 
 void PsxCdrom::exec_command(PsxContext& ctx, uint8_t cmd) {
-    (void)ctx;
+    if (ctx.native_loading && ++commands_seen <= 64u) {
+        pal_log("[CD] still reaching the drive: command 0x%02X lba=%u pc=0x%08X ra=0x%08X module=%s\n", cmd,
+                target_lba, ctx.pc, ctx.r[31], ctx.active_module ? ctx.active_module->name : "none");
+    }
     if (ctx.trace_cd) {
         pal_log("[CDROM] cmd=0x%02X params=%u (lba=%u mode=0x%02X)\n",
                 cmd, param_len, target_lba, mode);

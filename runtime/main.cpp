@@ -300,7 +300,8 @@ int main(int argc, char** argv) {
         break;
     }
 
-    pal_log("[LOADER] bytes read directly=%llu\n", (unsigned long long)ctx.native_bytes_loaded);
+    pal_log("[LOADER] bytes read directly=%llu drive commands=%u\n", (unsigned long long)ctx.native_bytes_loaded,
+            cdrom.commands_seen);
     pal_log("[DONE] frames=%u cycles=%llu gp0_cmds=%llu draw_prims=%llu mdec_mbs=%llu cd_sectors=%llu final_mod=%s final_pc=0x%08X disp=(%d,%d) mode=0x%02X dis=%d dims=%ux%u\n",
             ctx.frame_count,
             (unsigned long long)ctx.cycles,

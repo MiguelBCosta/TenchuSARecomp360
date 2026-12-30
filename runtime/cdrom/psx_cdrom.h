@@ -70,6 +70,7 @@ struct PsxCdrom {
     bool     data_ready = false;
 
     uint64_t sectors_read = 0;
+    uint32_t commands_seen = 0; // commands that reached the emulated drive
 
     // Accepts a .bin image, an extracted folder, or that folder's disc.toc.
     bool open_disc(const std::string& path);
