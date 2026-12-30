@@ -2,4 +2,10 @@ Third-party material in this repository
 
 runtime/gpu/hd_ui_atlas.h contains glyphs rendered from Droid Sans Bold and
 Droid Serif Bold, Copyright (C) 2008 Google Corp., licensed under the Apache
-License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+License, Version 2.0 (licenses/Apache-2.0.txt).
+
+assets/fonts/PermanentMarker-Regular.ttf, Copyright (c) 2010 by Font Diner,
+Inc., licensed under the Apache License, Version 2.0 (licenses/Apache-2.0.txt),
+unmodified, from https://github.com/google/fonts. It is meant for translated
+item names; glyphs rendered from it into the game's textures are converted to
+images. Permanent Marker is a trademark of Font Diner, Inc.
