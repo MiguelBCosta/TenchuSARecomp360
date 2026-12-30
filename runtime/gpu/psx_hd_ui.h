@@ -74,8 +74,11 @@ void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb);
 // Returns the briefing currently in video memory (640,0), or nullptr if it has no HD text.
 struct Briefing;
 const Briefing* find_briefing(const PsxGpu& gpu);
-// Fills a kBriefingW x kBriefingH ARGB picture: the original title art, smoothed, and the lines.
-static constexpr uint32_t kBriefingW = 1024u, kBriefingH = 768u;
+// Fills a kBriefingW x kBriefingTexH ARGB texture: the picture (the top kBriefingH rows: the
+// original title art, smoothed, and the lines) and below it the strip with the confirm prompt.
+static constexpr uint32_t kBriefingW = 1024u, kBriefingH = 768u, kBriefingTexH = 1024u;
+// Prompt strip, at kPromptRow of the texture; its size in PS1 screen pixels.
+static constexpr uint32_t kPromptRow = 800u, kPromptW = 117u, kPromptH = 13u;
 void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb);
 #endif
 

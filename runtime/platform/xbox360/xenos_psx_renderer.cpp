@@ -854,6 +854,24 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             }
 
 #if ENABLE_HD_UI_TEXTURES
+#if TENCHU_MOD_HD_TEXT
+            if ((pr.flags & PSX_HW_BADGE) != 0u && pr.clut == 5u) { // confirm prompt in the HD font
+                if (!briefing_shown_) return true; // no HD briefing: the small text stays
+                PsxXenosVertex hv[3];
+                for (int i = 0; i < 3; ++i) {
+                    const PsxHwVert& pv = pr.v[i];
+                    const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                    const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                    const float scale = (float)psx_hd_ui::kBriefingW / 320.0f;
+                    const float bu = (float)pv.u * (float)psx_hd_ui::kPromptW * scale / 1024.0f;
+                    const float bv = ((float)psx_hd_ui::kPromptRow + (float)pv.v * (float)psx_hd_ui::kPromptH * scale) / 1024.0f;
+                    hv[i] = { nx, ny, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, bu, bv };
+                }
+                push_hd_tri(pr, kHdBriefingTexId, 5u, hv[0], hv[1], hv[2]);
+                stats.hd_prims++;
+                return true;
+            }
+#endif
             if ((pr.flags & PSX_HW_BADGE) != 0u) { // button badge placed by native code
                 if (!hd_badges_ready_ || pr.clut >= 5u) return true;
                 PsxXenosVertex hv[3];

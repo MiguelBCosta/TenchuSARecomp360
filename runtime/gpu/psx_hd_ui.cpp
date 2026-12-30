@@ -809,20 +809,60 @@ void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb) {
 // ---------------------------------------------------------------------------
 struct BriefingLine {
     const char* text;
-    float x, baseline, right; // in the picture's 320x240 pixels, measured on the original
+    float x, baseline, right, bullet; // in the picture's 320x240 pixels, measured on the original
 };
 struct Briefing {
     uint32_t hash;
     float title_bottom; // rows above this keep the original title art
+    float cap;          // height of the capitals
     BriefingLine lines[3];
 };
 
 static constexpr Briefing kBriefings[] = {
-    // Mission 1, Punish the Evil Merchant (@365_TITLE_E.TIM)
-    { 0xA3BB9EBEu, 82.0f,
-      { { "Avoid the main gate.", 53.0f, 98.0f, 230.0f },
-        { "Use the grappling hook.", 53.0f, 122.0f, 256.0f },
-        { "Never harm the innocent.", 53.0f, 146.0f, 270.0f } } },
+    { 0xA3BB9EBEu, 85.0f, 11.0f, // @365_TITLE.TIM
+      { { "Avoid the main gate.", 54.0f, 99.0f, 231.0f, 44.0f },
+        { "Use the grappling hook.", 54.0f, 123.0f, 257.0f, 44.0f },
+        { "Never harm the innocent.", 54.0f, 147.0f, 271.0f, 44.0f } } },
+    { 0x20C5CC59u, 116.0f, 10.0f, // @380_TITLE.TIM
+      { { "Find the body guard first.", 53.0f, 129.0f, 258.0f, 42.5f },
+        { "Beware of hidden archers.", 53.0f, 151.0f, 265.0f, 42.5f },
+        { "Never harm the innocent.", 52.0f, 174.0f, 259.0f, 42.5f } } },
+    { 0x33DF043Fu, 98.0f, 9.0f, // @395_TITLE.TIM
+      { { "Use narrow spaces to your advantage.", 29.0f, 110.0f, 301.0f, 20.5f },
+        { "Always be alert for hostile ninjas.", 29.0f, 130.0f, 266.0f, 20.5f },
+        { "Be careful in the castle tower.", 29.0f, 150.0f, 241.0f, 20.5f } } },
+    { 0xEAB6EE58u, 94.0f, 12.0f, // @411_TITLE.TIM
+      { { "Beware of pitfalls.", 60.0f, 109.0f, 209.0f, 49.5f },
+        { "Kill quickly and silently.", 60.0f, 131.0f, 255.0f, 49.5f },
+        { "Beware of wild beasts.", 60.0f, 154.0f, 248.0f, 49.5f } } },
+    { 0xF878031Fu, 99.0f, 9.0f, // @427_TITLE.TIM
+      { { "The herb is at the summit.", 27.0f, 111.0f, 214.0f, 18.5f },
+        { "Watch your step.", 27.0f, 131.0f, 147.0f, 18.5f },
+        { "Demons await to challenge trespassers.", 27.0f, 151.0f, 302.0f, 18.5f } } },
+    { 0xF363C81Eu, 95.0f, 10.0f, // @442_TITLE.TIM
+      { { "Mark your path with colored rice.", 37.0f, 108.0f, 294.0f, 27.5f },
+        { "Beware of enemies on the roofs.", 37.0f, 130.0f, 287.0f, 27.5f },
+        { "Never harm the innocent.", 37.0f, 151.0f, 234.0f, 27.5f } } },
+    { 0x2A7240F7u, 105.0f, 9.0f, // @457_TITLE.TIM
+      { { "Show no mercy to the foreign invaders.", 25.0f, 117.0f, 307.0f, 16.5f },
+        { "Overcome guns with stealth.", 25.0f, 137.0f, 227.0f, 16.5f },
+        { "Never harm the innocent.", 25.0f, 157.0f, 207.0f, 16.5f } } },
+    { 0x290EBD87u, 95.0f, 9.0f, // @473_TITLE.TIM
+      { { "Sneak underneath your enemies.", 37.0f, 106.0f, 265.0f, 29.5f },
+        { "Use the bridge to your advantage.", 37.0f, 126.0f, 259.0f, 29.5f },
+        { "Quickness beats two handed strength.", 37.0f, 145.0f, 300.0f, 29.5f } } },
+    { 0xFCAF2B97u, 93.0f, 10.0f, // @488_TITLE.TIM
+      { { "Ninjas live by stealth and cunning.", 46.0f, 106.0f, 278.0f, 38.0f },
+        { "Never let the enemy see your face.", 46.0f, 126.0f, 285.0f, 38.0f },
+        { "Fade into your surroundings.", 46.0f, 146.0f, 248.0f, 38.0f } } },
+    { 0x66F587FFu, 99.0f, 8.0f, // @515_TITLE.TIM
+      { { "Beware of deranged cultists.", 31.0f, 111.0f, 223.0f, 22.5f },
+        { "Stay alert, stay alive.", 30.0f, 130.0f, 172.0f, 22.5f },
+        { "Examine the statue from top to bottom.", 31.0f, 149.0f, 300.0f, 22.5f } } },
+    { 0x99672755u, 96.0f, 9.0f, // @530_TITLE.TIM
+      { { "Prepare for the ultimate challenge.", 36.0f, 108.0f, 283.0f, 27.5f },
+        { "Flames and lava bring instant death.", 36.0f, 128.0f, 296.0f, 27.5f },
+        { "Follow the princess's voice.", 36.0f, 148.0f, 230.0f, 27.5f } } },
 };
 
 const Briefing* find_briefing(const PsxGpu& gpu) {
@@ -842,7 +882,7 @@ const Briefing* find_briefing(const PsxGpu& gpu) {
 
 void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb) {
     constexpr float kScale = (float)kBriefingW / 320.0f;
-    for (uint32_t i = 0; i < kBriefingW * kBriefingH; ++i) out_argb[i] = 0xFF000000u;
+    for (uint32_t i = 0; i < kBriefingW * kBriefingTexH; ++i) out_argb[i] = 0xFF000000u;
 
     // Original pixel (x, y) as 0..255 channels, through the palette.
     const uint16_t* clut = &gpu.vram[480u * PsxGpu::VRAM_W + 640u];
@@ -878,7 +918,7 @@ void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* 
     }
 
     // The three lines, with the serif face; each is fitted to the width of the original.
-    Canvas c{ out_argb, (int32_t)kBriefingW, (int32_t)kBriefingH };
+    Canvas c{ out_argb, (int32_t)kBriefingW, (int32_t)kBriefingTexH };
     const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
     int32_t asc, desc;
     get_font_info(FONT_SERIF, glyphs, count, blob, asc, desc);
@@ -889,13 +929,14 @@ void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* 
             const uint32_t idx = (uint32_t)(uint8_t)*p - 0x20u;
             if (idx < count) advance += (float)glyphs[idx].adv;
         }
-        const float scale_y = 10.0f * kScale / cap; // capitals are 10 pixels tall in the original
+        const float scale_y = briefing.cap * kScale / cap;
         const float scale_x = std::min(scale_y * 1.15f, (line.right - line.x) * kScale / std::max(1.0f, advance));
         const float pen = line.x * kScale, base = line.baseline * kScale;
         draw_text_pass(c, FONT_SERIF, line.text, pen, base, scale_x, scale_y, 0xFFFFFFFFu, 1.0f, 0,
                        (int32_t)kBriefingW, 0);
         // bullet, 12 pixels to the left of the text
-        const float bx = (line.x - 10.0f) * kScale, by = (line.baseline - 5.0f) * kScale, r = 2.0f * kScale;
+        const float bx = line.bullet * kScale, by = (line.baseline - briefing.cap * 0.5f) * kScale;
+        const float r = briefing.cap * 0.2f * kScale;
         for (int y = (int)(by - r - 1); y <= (int)(by + r + 1); ++y) {
             for (int x = (int)(bx - r - 1); x <= (int)(bx + r + 1); ++x) {
                 const float d = std::sqrt((x + 0.5f - bx) * (x + 0.5f - bx) + (y + 0.5f - by) * (y + 0.5f - by));
@@ -904,6 +945,22 @@ void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* 
             }
         }
     }
+
+    // "Press (A) to continue": a strip of kPromptW x kPromptH picture pixels at row kPromptRow.
+    // The button badge is drawn over the gap by the renderer.
+    const float scale_y = 7.0f * kScale / cap;
+    auto width_of = [&](const char* text) {
+        float advance = 0.0f;
+        for (const char* p = text; *p; ++p) advance += (float)glyphs[(uint8_t)*p - 0x20u].adv;
+        return advance;
+    };
+    const float base = (float)kPromptRow + 10.0f * kScale;
+    const float press_w = width_of("Press") * scale_y;
+    draw_text_pass(c, FONT_SERIF, "Press", 31.0f * kScale - press_w, base, scale_y, scale_y, 0xFFFFE8C8u, 1.0f, 0,
+                   (int32_t)kBriefingW, 0);
+    const float rest_x = std::min(scale_y * 1.15f, 68.0f * kScale / width_of("to continue"));
+    draw_text_pass(c, FONT_SERIF, "to continue", 48.0f * kScale, base, rest_x, scale_y, 0xFFFFE8C8u, 1.0f, 0,
+                   (int32_t)kBriefingW, 0);
 }
 #endif
 

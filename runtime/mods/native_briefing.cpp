@@ -45,12 +45,12 @@ void set_area(PsxGpu& gpu, int x1, int y1, int x2, int y2, int ox, int oy) {
 }
 
 // The Xbox renderer draws its own glossy A button over the small letter drawn underneath.
-void add_badge(PsxGpu& gpu, int x, int y, int size) {
+void add_quad(PsxGpu& gpu, uint16_t what, int x, int y, int w, int h) {
     if (!gpu.hw_capture_enabled) return;
     PsxHwSlot& slot = gpu.hw_slots[gpu.active_hw_slot_for_y(gpu.disp_start_y)];
     PsxHwPrim p = {};
     p.flags = PSX_HW_TEXTURED | PSX_HW_BADGE;
-    p.clut = 0; // icon A
+    p.clut = what; // 0 = the A button, 5 = the prompt in the HD font (mod)
     p.sc_x1 = (int16_t)gpu.disp_start_x;
     p.sc_y1 = (int16_t)gpu.disp_start_y;
     p.sc_x2 = (int16_t)(gpu.disp_start_x + 319);
@@ -59,8 +59,8 @@ void add_badge(PsxGpu& gpu, int x, int y, int size) {
     const int corner[2][3][2] = { { { 0, 0 }, { 1, 0 }, { 0, 1 } }, { { 1, 0 }, { 0, 1 }, { 1, 1 } } };
     for (const auto& tri : corner) {
         for (int i = 0; i < 3; ++i) {
-            p.v[i].x = (int16_t)(left + tri[i][0] * size);
-            p.v[i].y = (int16_t)(top + tri[i][1] * size);
+            p.v[i].x = (int16_t)(left + tri[i][0] * w);
+            p.v[i].y = (int16_t)(top + tri[i][1] * h);
             p.v[i].u = (uint8_t)tri[i][0];
             p.v[i].v = (uint8_t)tri[i][1];
         }
@@ -89,7 +89,11 @@ void draw_prompt(PsxGpu& gpu) {
             }
         }
     }
-    add_badge(gpu, 244 - width / 2 + kButtonAt * 6 - 4, y - 3, 13);
+    const int start = 244 - width / 2;
+#if TENCHU_MOD_HD_TEXT
+    add_quad(gpu, 5, start - 2, y - 3, 117, 13); // psx_hd_ui::kPromptW x kPromptH
+#endif
+    add_quad(gpu, 0, start + kButtonAt * 6 - 4, y - 3, 13, 13);
     set_area(gpu, ax1, ay1, ax2, ay2, ox, oy);
 }
 
