@@ -14,3 +14,6 @@ bool tenchu_native_loader_hook(PsxContext& ctx, uint32_t addr); // native_loader
 bool tenchu_xa_slus_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_xa_menu_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_xa_main_hook(PsxContext& ctx, uint32_t addr);
+// native_video.cpp
+bool tenchu_video_slus_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_video_menu_hook(PsxContext& ctx, uint32_t addr);

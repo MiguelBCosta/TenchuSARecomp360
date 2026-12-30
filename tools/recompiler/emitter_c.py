@@ -7,8 +7,9 @@ from .decoder import Insn
 # Functions that allow optional runtime enhancement hooks (implemented outside generated/).
 HOOKED_FUNCS: dict[str, set[int]] = {
     # game file loader (native_loader.cpp) and XA play/stop/update (native_xa.cpp)
-    "slus": {0x80019838, 0x80016AE4, 0x80016C4C, 0x800168F8},
-    "menu": {0x8002574C, 0x8001712C, 0x80017294, 0x80016F40},
+    # movie open / next frame / free frame (native_video.cpp)
+    "slus": {0x80019838, 0x80016AE4, 0x80016C4C, 0x800168F8, 0x800177C4, 0x8001E0E4, 0x8001DFF4},
+    "menu": {0x8002574C, 0x8001712C, 0x80017294, 0x80016F40, 0x80017DF0, 0x80029F98, 0x80029EA8},
     "main": {
         0x8005D6F4,  # game file loader
         0x8004EA84,  # XA play
