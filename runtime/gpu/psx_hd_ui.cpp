@@ -962,6 +962,108 @@ void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* 
     draw_text_pass(c, FONT_SERIF, "to continue", 48.0f * kScale, base, rest_x, scale_y, 0xFFFFE8C8u, 1.0f, 0,
                    (int32_t)kBriefingW, 0);
 }
+// ---------------------------------------------------------------------------
+// Mod: HD item descriptions
+// ---------------------------------------------------------------------------
+struct ItemHelp {
+    uint32_t hash;
+    float x, right; // where the sentence starts and ends in the 244x32 picture
+    const char* text;
+};
+static constexpr ItemHelp kItemHelp[kItemHelpCount] = {
+    { 0xA3928CC4u, 11.0f, 133.0f, "A deadly thrown weapon." },
+    { 0xC23F2D5Cu, 12.0f, 138.0f, "Scatter to injure pursuers." },
+    { 0xE3F497B3u, 12.0f, 90.0f, "Restores health." },
+    { 0xDF79C244u, 13.0f, 110.0f, "Explodes on impact." },
+    { 0x84298094u, 11.0f, 211.0f, "Generates smoke to obscure and confuse." },
+    { 0x2918F5FDu, 11.0f, 144.0f, "Explodes when stepped on." },
+    { 0xB8384F75u, 11.0f, 210.0f, "Causes temporary paralysis when eaten." },
+    { 0xB94B22D1u, 17.0f, 143.0f, "Use as a trail marker." },
+    { 0xA5EB6349u, 11.0f, 81.0f, "Induces sleep." },
+    { 0x79BDB152u, 10.0f, 213.0f, "Automatically restores health upon death." },
+    { 0x47B6BB65u, 12.0f, 209.0f, "Temporarily disguises you as an enemy." },
+    { 0x35AC426Cu, 12.0f, 211.0f, "Temporarily boosts offense and defense." },
+    { 0x06342FC2u, 11.0f, 196.0f, "Use to instantly move a long distance." },
+    { 0x945C5E24u, 12.0f, 179.0f, "Creates an attention-getting decoy." },
+    { 0x650F8AB9u, 12.0f, 176.0f, "Fires 8 shurikens simultaneously." },
+    { 0x68F68AC7u, 11.0f, 130.0f, "Summons an attack dog." },
+    { 0xE2A0AACCu, 12.0f, 104.0f, "Use to breathe fire." },
+    { 0xB434BAA7u, 12.0f, 198.0f, "Mimics an animal call to fool enemies." },
+    { 0x83D73012u, 11.0f, 235.0f, "Reduces the damage of enemy attack by 30%." },
+    { 0xDEEA069Au, 11.0f, 148.0f, "Can't select any more items." },
+    { 0xF439FE3Du, 11.0f, 203.0f, "Only four kinds of items can be carried." },
+};
+
+int find_item_help(const PsxGpu& gpu) {
+    uint32_t h = 2166136261u;
+    for (uint32_t y = 256u; y < 288u; ++y) {
+        const uint16_t* row = &gpu.vram[y * PsxGpu::VRAM_W + 640u];
+        for (uint32_t x = 0; x < 61u; ++x) {
+            h = (h ^ (row[x] & 0xFFu)) * 16777619u;
+            h = (h ^ (row[x] >> 8)) * 16777619u;
+        }
+    }
+    for (int i = 0; i < (int)kItemHelpCount; ++i) {
+        if (kItemHelp[i].hash == h) return i;
+    }
+    return -1;
+}
+
+void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb) {
+    constexpr float kScale = 4.0f;
+    constexpr int kNameRows = 19; // picture rows with the name; the sentence starts at row 21
+    std::memset(out_argb, 0, (size_t)kItemHelpW * kItemHelpH * sizeof(uint32_t));
+    const uint16_t* clut = &gpu.vram[306u * PsxGpu::VRAM_W + 640u];
+    auto texel = [&](int x, int y) -> uint16_t {
+        if (x < 0 || x >= 244 || y < 0 || y >= kNameRows) return 0;
+        const uint16_t word = gpu.vram[(256u + (uint32_t)y) * PsxGpu::VRAM_W + 640u + (uint32_t)(x >> 2)];
+        return clut[(word >> ((x & 3) * 4)) & 15u]; // 4-bit picture
+    };
+    auto weight = [](float t) { // Catmull-Rom
+        t = std::fabs(t);
+        if (t < 1.0f) return 1.5f * t * t * t - 2.5f * t * t + 1.0f;
+        if (t < 2.0f) return -0.5f * t * t * t + 2.5f * t * t - 4.0f * t + 2.0f;
+        return 0.0f;
+    };
+    // The name: flat coloured lettering, so the enlarged coverage is tightened into a clean edge.
+    for (int py = 0; py < kNameRows * 4; ++py) {
+        const float sy = (py + 0.5f) / kScale - 0.5f;
+        for (int px = 0; px < 244 * 4; ++px) {
+            const float sx = (px + 0.5f) / kScale - 0.5f;
+            const int x0 = (int)std::floor(sx), y0 = (int)std::floor(sy);
+            float cover = 0.0f, solid = 0.0f, rgb[3] = {};
+            for (int dy = -1; dy <= 2; ++dy) {
+                for (int dx = -1; dx <= 2; ++dx) {
+                    const uint16_t t = texel(x0 + dx, y0 + dy);
+                    if (t == 0u) continue;
+                    const float w = weight(sx - (x0 + dx)) * weight(sy - (y0 + dy));
+                    cover += w;
+                    if (w <= 0.0f) continue;
+                    solid += w;
+                    for (int ch = 0; ch < 3; ++ch) rgb[ch] += w * (float)(((t >> (5 * ch)) & 31u) * 255u / 31u);
+                }
+            }
+            float a = std::clamp((cover - 0.3f) / 0.4f, 0.0f, 1.0f);
+            a = a * a * (3.0f - 2.0f * a);
+            if (a <= 0.0f || solid <= 0.0f) continue;
+            out_argb[py * (int)kItemHelpW + px] =
+                ((uint32_t)(a * 255.0f) << 24) | ((uint32_t)(rgb[0] / solid) << 16) |
+                ((uint32_t)(rgb[1] / solid) << 8) | (uint32_t)(rgb[2] / solid);
+        }
+    }
+
+    const ItemHelp& item = kItemHelp[index];
+    Canvas c{ out_argb, (int32_t)kItemHelpW, (int32_t)kItemHelpH };
+    const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(FONT_SERIF, glyphs, count, blob, asc, desc);
+    float advance = 0.0f;
+    for (const char* p = item.text; *p; ++p) advance += (float)glyphs[(uint8_t)*p - 0x20u].adv;
+    const float scale_y = 7.0f * kScale / (float)-glyphs['A' - 0x20].by; // capitals of 7 pixels
+    const float scale_x = std::min(scale_y * 1.15f, (item.right - item.x) * kScale / advance);
+    draw_text_pass(c, FONT_SERIF, item.text, item.x * kScale, 28.0f * kScale, scale_x, scale_y, 0xFFFFFFFFu, 1.0f,
+                   0, (int32_t)kItemHelpW, 0);
+}
 #endif
 
 } // namespace psx_hd_ui

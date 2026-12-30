@@ -41,7 +41,7 @@ Or from the command line:
 python tools/build.py --game "D:\my-tenchu" --out "D:\output" --target pc
 ```
 
-`--target` takes `pc`, `xbox360` or `both`. Other options: `--compiler auto|docker|wsl` (Xbox 360 compiler), `--hd-text` (high resolution briefing text, Xbox 360 only), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <bin folder>`.
+`--target` takes `pc`, `xbox360` or `both`. Other options: `--compiler auto|docker|wsl` (Xbox 360 compiler), `--hd-text` (high resolution briefing and item text, Xbox 360 only), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <bin folder>`.
 
 The first Xbox 360 build creates the compiler, which takes a long time. Later builds are fast. With `auto`, the assistant uses whatever is already set up.
 

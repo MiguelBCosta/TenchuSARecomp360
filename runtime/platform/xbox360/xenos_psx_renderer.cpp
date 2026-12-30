@@ -27,6 +27,7 @@ static constexpr uint32_t kMaxBatches = 8192;
 static constexpr int32_t kHdTexBase = 1000;
 static constexpr int32_t kHdBadgeTexId = kHdTexBase + (int32_t)psx_hd_ui::kSheetCount;
 static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
+static constexpr int32_t kHdItemTexId = kHdBriefingTexId + 1; // one per item description
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -331,6 +332,12 @@ void XenosPsxRenderer::shutdown() {
         }
     }
 #if TENCHU_MOD_HD_TEXT
+    for (uint32_t i = 0; i < psx_hd_ui::kItemHelpCount; ++i) {
+        if (item_ready_[i]) {
+            xsdk_texture_free(&item_tex_[i]);
+            item_ready_[i] = false;
+        }
+    }
     if (briefing_tex_ready_) {
         xsdk_texture_free(&briefing_tex_);
         briefing_tex_ready_ = false;
@@ -524,6 +531,26 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
 }
 
 #if TENCHU_MOD_HD_TEXT
+int XenosPsxRenderer::ensure_item_help(const PsxGpu& gpu) {
+    // While an old list is redrawn (hold_textures_) video memory may hold something else.
+    if (hold_textures_ || item_gen_ == gpu.vram_gen) return item_shown_;
+    item_gen_ = gpu.vram_gen;
+    item_shown_ = psx_hd_ui::find_item_help(gpu);
+    if (item_shown_ >= 0 && !item_ready_[item_shown_]) {
+        XsdkTexture& tex = item_tex_[item_shown_];
+        if (!NT_SUCCESS(xsdk_texture_create(&tex, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kItemHelpW,
+                                            psx_hd_ui::kItemHelpH, 1, true))) {
+            return item_shown_ = -1;
+        }
+        std::vector<uint32_t> stage(psx_hd_ui::kItemHelpW * psx_hd_ui::kItemHelpH);
+        psx_hd_ui::synthesize_item_help(gpu, item_shown_, stage.data());
+        xsdk_texture_upload(&tex, 0, stage.data(), psx_hd_ui::kItemHelpW * 4u);
+        xsdk_gpu_invalidate(tex.address, tex.size_bytes);
+        item_ready_[item_shown_] = true;
+    }
+    return item_shown_;
+}
+
 bool XenosPsxRenderer::ensure_briefing(const PsxGpu& gpu) {
     // While an old list is redrawn (hold_textures_) video memory no longer holds the picture.
     if (hold_textures_ || briefing_gen_ == gpu.vram_gen) return briefing_shown_;
@@ -915,6 +942,32 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     return true;
                 }
             }
+            // Item description picture, 4-bit at (640,256) with its palette at (640,306).
+            if ((pr.tpage & 0x19Fu) == 0x1Au && pr.clut == (uint16_t)((306u << 6) | (640u >> 4))) {
+                int ix[3], iy[3];
+                bool inside = true;
+                for (int i = 0; i < 3; ++i) {
+                    ix[i] = pr.v[i].u;
+                    iy[i] = pr.v[i].v;
+                    inside = inside && ix[i] <= 244 && iy[i] <= 32;
+                }
+                const int item = inside ? ensure_item_help(gpu) : -1;
+                if (item >= 0) {
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, 1.0f, (float)ix[i] / 256.0f, (float)iy[i] / 32.0f };
+                    }
+                    push_hd_tri(pr, kHdItemTexId + item, 5u, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
 #endif
             if (gpu.hd_ui_active_mask != 0) {
                 int32_t hd_id = psx_hd_ui::match_prim(gpu.hd_ui_active_mask, pr);
@@ -1202,6 +1255,8 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 if (b.tex_idx == kHdBadgeTexId) {
                     xsdk_gpu_set_texture(0, &hd_badges_tex_, &sampler_linear_);
 #if TENCHU_MOD_HD_TEXT
+                } else if (b.tex_idx >= kHdItemTexId) {
+                    xsdk_gpu_set_texture(0, &item_tex_[b.tex_idx - kHdItemTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdBriefingTexId) {
                     xsdk_gpu_set_texture(0, &briefing_tex_, &sampler_linear_);
 #endif

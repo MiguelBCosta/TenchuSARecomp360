@@ -111,6 +111,11 @@ private:
     bool hd_badges_ready_ = false;
 #if TENCHU_MOD_HD_TEXT
     bool ensure_briefing(const PsxGpu& gpu);
+    int ensure_item_help(const PsxGpu& gpu); // index of the description on screen, or -1
+    XsdkTexture item_tex_[psx_hd_ui::kItemHelpCount] = {};
+    bool item_ready_[psx_hd_ui::kItemHelpCount] = {};
+    uint32_t item_gen_ = 0;
+    int item_shown_ = -1;
     XsdkTexture briefing_tex_ = {};
     bool briefing_tex_ready_ = false;
     bool briefing_shown_ = false;

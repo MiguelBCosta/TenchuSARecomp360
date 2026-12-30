@@ -77,6 +77,11 @@ const Briefing* find_briefing(const PsxGpu& gpu);
 // Fills a kBriefingW x kBriefingTexH ARGB texture: the picture (the top kBriefingH rows: the
 // original title art, smoothed, and the lines) and below it the strip with the confirm prompt.
 static constexpr uint32_t kBriefingW = 1024u, kBriefingH = 768u, kBriefingTexH = 1024u;
+// Item descriptions (@95_ITEMHELP.ARC, 244x32 4-bit at VRAM (640,256)): the name's own art,
+// smoothed, and the sentence in the high resolution face. Texture of kItemHelpW x kItemHelpH.
+static constexpr uint32_t kItemHelpCount = 21u, kItemHelpW = 1024u, kItemHelpH = 128u;
+int find_item_help(const PsxGpu& gpu); // the description in video memory, or -1
+void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb);
 // Prompt strip, at kPromptRow of the texture; its size in PS1 screen pixels.
 static constexpr uint32_t kPromptRow = 800u, kPromptW = 117u, kPromptH = 13u;
 void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb);

@@ -232,7 +232,7 @@ def gui():
     opts.grid(row=3, column=0, columnspan=3, sticky="w", padx=8)
     for text, var in (("PC (Windows)", pc), ("Xbox 360 (.xex)", x360), ("Botões do Xbox nas telas", buttons),
                       ("Menu de debug", debug),
-                      ("Texto HD nos briefings (360)", hd_text)):
+                      ("Texto HD: briefings e itens (360)", hd_text)):
         tk.Checkbutton(opts, text=text, variable=var).pack(side="left", padx=(0, 14))
     tk.Label(opts, text="Compilador 360:").pack(side="left")
     tk.OptionMenu(opts, compiler, *BACKENDS).pack(side="left")
@@ -275,7 +275,7 @@ def main():
     ap.add_argument("--out", help="pasta de saída")
     ap.add_argument("--target", choices=("pc", "xbox360", "both"), default="pc")
     ap.add_argument("--mingw", help="pasta bin do MinGW-w64, se não estiver no PATH")
-    ap.add_argument("--hd-text", action="store_true", help="texto em alta resolução nos briefings (Xbox 360)")
+    ap.add_argument("--hd-text", action="store_true", help="texto em alta resolução nos briefings e itens (Xbox 360)")
     ap.add_argument("--compiler", choices=BACKENDS, default="auto", help="compilador do Xbox 360")
     ap.add_argument("--no-xbox-buttons", action="store_true", help="mantém os botões do PlayStation")
     ap.add_argument("--no-debug-menu", action="store_true", help="remove o menu de debug")
