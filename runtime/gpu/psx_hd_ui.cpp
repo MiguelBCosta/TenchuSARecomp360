@@ -1325,17 +1325,36 @@ void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb) {
     std::vector<uint32_t> ink((size_t)c.w * c.h, 0u);
     Canvas mask{ ink.data(), c.w, c.h };
     draw_item_name(mask, "CHARACTER", left, right, base, cap, 0xFFFFFFFFu, 1.0f); // all one size
+    // Distance of every pixel to the lettering, in two sweeps (8-neighbour vectors).
+    constexpr int kFar = 4096;
+    std::vector<int16_t> near_x((size_t)c.w * c.h, kFar), near_y((size_t)c.w * c.h, kFar);
+    for (size_t i = 0; i < ink.size(); ++i) {
+        if ((ink[i] >> 24) >= 128u) near_x[i] = near_y[i] = 0;
+    }
+    auto pull = [&](int x, int y, int ox, int oy) { // take the neighbour's nearest point if closer
+        const int nx = x + ox, ny = y + oy;
+        if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) return;
+        const size_t i = (size_t)y * c.w + x, n = (size_t)ny * c.w + nx;
+        const int dx = near_x[n] + (ox < 0 ? -ox : ox), dy = near_y[n] + (oy < 0 ? -oy : oy);
+        if (dx * dx + dy * dy < near_x[i] * near_x[i] + near_y[i] * near_y[i]) {
+            near_x[i] = (int16_t)dx;
+            near_y[i] = (int16_t)dy;
+        }
+    };
+    for (int y = 0; y < c.h; ++y) {
+        for (int x = 0; x < c.w; ++x) { pull(x, y, -1, 0); pull(x, y, 0, -1); pull(x, y, -1, -1); pull(x, y, 1, -1); }
+        for (int x = c.w - 1; x >= 0; --x) pull(x, y, 1, 0);
+    }
+    for (int y = c.h - 1; y >= 0; --y) {
+        for (int x = c.w - 1; x >= 0; --x) { pull(x, y, 1, 0); pull(x, y, 0, 1); pull(x, y, 1, 1); pull(x, y, -1, 1); }
+        for (int x = 0; x < c.w; ++x) pull(x, y, -1, 0);
+    }
     // Coverage of the lettering spread by `radius`.
     auto spread = [&](int x, int y, int radius) {
-        uint32_t a = ink[(size_t)y * c.w + x] >> 24;
-        for (int r = radius; r > 0 && a < 255u; r -= 5) {
-            for (int k = 0; k < 24 && a < 255u; ++k) {
-                const float ang = (float)k * 0.2617994f;
-                const int sx = x + (int)std::lround(std::cos(ang) * r), sy = y + (int)std::lround(std::sin(ang) * r);
-                if (sx >= 0 && sy >= 0 && sx < c.w && sy < c.h) a = std::max(a, ink[(size_t)sy * c.w + sx] >> 24);
-            }
-        }
-        return (uint8_t)a;
+        const size_t i = (size_t)y * c.w + x;
+        const float d = std::sqrt((float)(near_x[i] * near_x[i] + near_y[i] * near_y[i]));
+        const uint32_t own = ink[i] >> 24;
+        return (uint8_t)std::max<uint32_t>(own, (uint32_t)(std::clamp((float)radius + 0.5f - d, 0.0f, 1.0f) * 255.0f));
     };
     for (int y = 0; y < c.h; ++y) {
         const float sy = std::clamp((y + 0.5f) / kZoom - 0.5f, (float)y0 + 1.0f, (float)y1 - 2.0f);
