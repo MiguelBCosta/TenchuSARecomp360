@@ -10,6 +10,7 @@
 #endif
 
 #include "gpu/psx_gpu.h"
+#include "gpu/psx_hd_ui.h" // ENABLE_HD_UI_TEXTURES
 #if defined(XBOX_BUTTON_GEN_HEADER)
 #include XBOX_BUTTON_GEN_HEADER
 #else
@@ -244,6 +245,12 @@ static inline void stamp_rule(PsxGpu& gpu, const ButtonRule& r) {
             }
         }
     }
+
+#if (defined(__XSDK__) || defined(TARGET_XBOX360)) && ENABLE_HD_UI_TEXTURES
+    // On the console the 8-bit screens get the glossy badges drawn over them: a pixel icon
+    // underneath would show around their edges, so the old icon is only erased.
+    if (r.bpp == 1u && r.opaque) return;
+#endif
 
     // 3. Recompute usage histogram outside all erase boxes over exact TIM bounds.
     for (int i = 0; i < max_idx; ++i) counts_outside[i] = 0;

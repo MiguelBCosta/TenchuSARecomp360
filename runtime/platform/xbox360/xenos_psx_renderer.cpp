@@ -1040,8 +1040,10 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             bool hd0 = emit_ps1_prim(pr);
             if (!hd0 && pi + 1u < nprims) {
                 const PsxHwPrim& p1 = slot.prims[pi + 1u];
-                const bool same_diag = (pr.v[1].x == p1.v[0].x && pr.v[1].y == p1.v[0].y &&
-                                        pr.v[2].x == p1.v[1].x && pr.v[2].y == p1.v[1].y);
+                // The second half of a quad shares the diagonal: polygons are split (0,1,2)(1,2,3),
+                // rectangles and sprites (0,1,2)(1,3,2).
+                auto same = [](const PsxHwVert& a, const PsxHwVert& b) { return a.x == b.x && a.y == b.y; };
+                const bool same_diag = same(pr.v[1], p1.v[0]) && (same(pr.v[2], p1.v[1]) || same(pr.v[2], p1.v[2]));
                 if (same_diag &&
                     (pr.flags & PSX_HW_TEXTURED) != 0 &&
                     ((pr.tpage >> 7) & 3u) == 1u &&
