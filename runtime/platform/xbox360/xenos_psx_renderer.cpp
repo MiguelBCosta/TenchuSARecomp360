@@ -31,8 +31,8 @@ static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
 static constexpr int32_t kHdScreenTexId = kHdBriefingTexId + 1; // menu words
 static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
 static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
-static constexpr int32_t kHdCustomBgTexId = kHdHeadingTexId + 1; // mods/fundo_itens.raw
-static constexpr int32_t kHdItemTexId = kHdCustomBgTexId + 1; // one per item description
+static constexpr int32_t kHdCustomBgTexId = kHdHeadingTexId + 1; // two: replacement backgrounds in mods/
+static constexpr int32_t kHdItemTexId = kHdCustomBgTexId + 2; // one per item description
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -348,9 +348,11 @@ void XenosPsxRenderer::shutdown() {
         screen_tex_ready_ = false;
         screen_built_ = nullptr;
     }
-    if (custom_bg_ready_) {
-        xsdk_texture_free(&custom_bg_tex_);
-        custom_bg_ready_ = false;
+    for (int i = 0; i < 2; ++i) {
+        if (custom_bg_ready_[i]) {
+            xsdk_texture_free(&custom_bg_tex_[i]);
+            custom_bg_ready_[i] = false;
+        }
     }
     if (heading_ready_) {
         xsdk_texture_free(&heading_tex_);
@@ -569,36 +571,41 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
                 screen_tex_ready_ = true;
             }
             std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH);
-            custom_bg_shown_ = psx_hd_ui::screen_text_is_item_selection(*screen_shown_) && load_custom_background();
-            psx_hd_ui::synthesize_screen_text(gpu, *screen_shown_, stage.data(), !custom_bg_shown_);
+            const int which = psx_hd_ui::screen_text_is_item_selection(*screen_shown_) ? 0 : 1;
+            custom_bg_shown_ = load_custom_background(which) ? which : -1;
+            psx_hd_ui::synthesize_screen_text(gpu, *screen_shown_, stage.data(), custom_bg_shown_ < 0);
             xsdk_texture_upload(&screen_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
             xsdk_gpu_invalidate(screen_tex_.address, screen_tex_.size_bytes);
             screen_built_ = screen_shown_;
         }
     }
-    if (screen_shown_) custom_bg_shown_ = custom_bg_ready_ && psx_hd_ui::screen_text_is_item_selection(*screen_shown_);
+    if (screen_shown_) {
+        const int which = psx_hd_ui::screen_text_is_item_selection(*screen_shown_) ? 0 : 1;
+        custom_bg_shown_ = custom_bg_ready_[which] ? which : -1;
+    }
     return screen_shown_ && psx_hd_ui::screen_text_is(*screen_shown_, vram_x, vram_y, clut);
 }
 
-// A replacement picture for the item selection, made with tools/make_background.py and kept
-// next to the .xex. 1024x768, bytes in A, R, G, B order.
-bool XenosPsxRenderer::load_custom_background() {
-    if (custom_bg_ready_) return true;
-    FILE* f = std::fopen("game:\\mods\\fundo_itens.raw", "rb");
+// Replacement pictures made with tools/make_background.py and kept next to the .xex:
+// 0 = item selection, 1 = character selection. 1024x768, bytes in A, R, G, B order.
+bool XenosPsxRenderer::load_custom_background(int which) {
+    if (custom_bg_ready_[which]) return true;
+    FILE* f = std::fopen(which == 0 ? "game:\\mods\\fundo_itens.raw" : "game:\\mods\\fundo_personagem.raw", "rb");
     if (!f) return false;
     std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH, 0xFF000000u);
     const size_t want = (size_t)psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingH;
     const size_t got = std::fread(stage.data(), sizeof(uint32_t), want, f);
     std::fclose(f);
     if (got != want) return false;
-    if (!NT_SUCCESS(xsdk_texture_create(&custom_bg_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
+    XsdkTexture& tex = custom_bg_tex_[which];
+    if (!NT_SUCCESS(xsdk_texture_create(&tex, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
                                         psx_hd_ui::kBriefingTexH, 1, true))) {
         return false;
     }
-    xsdk_texture_upload(&custom_bg_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
-    xsdk_gpu_invalidate(custom_bg_tex_.address, custom_bg_tex_.size_bytes);
-    pal_log("[MOD] custom item selection background loaded\n");
-    custom_bg_ready_ = true;
+    xsdk_texture_upload(&tex, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
+    xsdk_gpu_invalidate(tex.address, tex.size_bytes);
+    pal_log("[MOD] custom background %d loaded\n", which);
+    custom_bg_ready_[which] = true;
     return true;
 }
 
@@ -1235,9 +1242,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
         PsxXenosVertex words_quad[4];
         auto flush_words = [&]() {
             if (!words_prim) return;
-            if (custom_bg_shown_) { // the whole picture is replaced before the words go on
-                push_hd_tri(*words_prim, kHdCustomBgTexId, 5u, words_quad[0], words_quad[1], words_quad[2]);
-                push_hd_tri(*words_prim, kHdCustomBgTexId, 5u, words_quad[1], words_quad[3], words_quad[2]);
+            if (custom_bg_shown_ >= 0) { // the whole picture is replaced before the words go on
+                push_hd_tri(*words_prim, kHdCustomBgTexId + custom_bg_shown_, 5u, words_quad[0], words_quad[1], words_quad[2]);
+                push_hd_tri(*words_prim, kHdCustomBgTexId + custom_bg_shown_, 5u, words_quad[1], words_quad[3], words_quad[2]);
             }
             push_hd_tri(*words_prim, kHdScreenTexId, 5u, words_quad[0], words_quad[1], words_quad[2]);
             push_hd_tri(*words_prim, kHdScreenTexId, 5u, words_quad[1], words_quad[3], words_quad[2]);
@@ -1454,8 +1461,8 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     xsdk_gpu_set_texture(0, &item_tex_[b.tex_idx - kHdItemTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdScreenTexId) {
                     xsdk_gpu_set_texture(0, &screen_tex_, &sampler_linear_);
-                } else if (b.tex_idx == kHdCustomBgTexId) {
-                    xsdk_gpu_set_texture(0, &custom_bg_tex_, &sampler_linear_);
+                } else if (b.tex_idx >= kHdCustomBgTexId && b.tex_idx < kHdItemTexId) {
+                    xsdk_gpu_set_texture(0, &custom_bg_tex_[b.tex_idx - kHdCustomBgTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdHeadingTexId) {
                     xsdk_gpu_set_texture(0, &heading_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdDigitsTexId) {
