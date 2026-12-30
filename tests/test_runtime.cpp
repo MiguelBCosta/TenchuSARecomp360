@@ -1038,6 +1038,37 @@ int main() {
         std::remove("test_disc.toc");
     }
 
+    // Streamed audio resampling: an 8 kHz tone at 37.8 kHz must come out much closer to the
+    // ideal 44.1 kHz tone than with linear interpolation, across sector boundaries.
+    {
+        static PsxSpu spu;
+        spu.reset();
+        const double w = 2.0 * 3.14159265358979323846 * 8000.0 / 37800.0;
+        static int16_t in[2016 * 2], out[2352 * 2];
+        double err_new = 0.0, err_linear = 0.0;
+        size_t total = 0;
+        for (int sector = 0; sector < 3; ++sector) {
+            for (int i = 0; i < 2016; ++i) {
+                in[i * 2] = in[i * 2 + 1] = (int16_t)std::lround(12000.0 * std::sin(w * (sector * 2016 + i)));
+            }
+            const size_t n = spu.resample_xa(in, 2016, 6, out);
+            CHECK(n == 2352u, "XA resampler: one 37.8 kHz sector gives 2352 frames");
+            for (size_t i = (sector == 0 ? 32u : 0u); i < n; ++i) {
+                const double t = sector * 2016.0 + i * 6.0 / 7.0;
+                const double ideal = 12000.0 * std::sin(w * (t - PsxSpu::kTaps / 2)); // filter delay
+                const size_t s0 = i * 6 / 7;
+                const double frac = (double)(i * 6 % 7) / 7.0;
+                const double lin = in[s0 * 2] + frac * (in[(s0 + 1 < 2016 ? s0 + 1 : s0) * 2] - in[s0 * 2]);
+                err_new += (out[i * 2] - ideal) * (out[i * 2] - ideal);
+                err_linear += (lin - 12000.0 * std::sin(w * t)) * (lin - 12000.0 * std::sin(w * t));
+                ++total;
+            }
+        }
+        std::printf("      resampling RMS error: new %.0f, linear %.0f\n", std::sqrt(err_new / total),
+                    std::sqrt(err_linear / total));
+        CHECK(err_new * 9.0 < err_linear, "XA resampler: at least 3x less error than linear");
+    }
+
     if (g_failures == 0) {
         std::printf("ALL UNIT TESTS PASSED.\n");
         return 0;

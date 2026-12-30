@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
 #endif
     bool headless = false;
     bool original_cd = false;
+    bool linear_audio = false;
     bool trace_bios = false;
     bool trace_cd = false;
     bool trace_dispatch = false;
@@ -105,6 +106,7 @@ int main(int argc, char** argv) {
         else if (a == "--draw-dist") draw_dist = true;
         else if (a == "--sw-render") sw_render = true;
         else if (a == "--original-cd") original_cd = true; // load through the emulated drive
+        else if (a == "--linear-audio") linear_audio = true; // previous, simpler resampling
         else if (a == "--fog" && i + 1 < argc) {
             fog_intensity = (float)std::strtod(argv[++i], nullptr);
             if (fog_intensity < 0.0f) fog_intensity = 0.0f;
@@ -237,6 +239,7 @@ int main(int argc, char** argv) {
     ctx.pgxp = &pgxp;
     ctx.cdrom = &cdrom;
     ctx.native_loading = !original_cd;
+    spu.high_quality = !linear_audio;
     ctx.mdec = &mdec;
     ctx.spu = &spu;
     ctx.bios = &bios;

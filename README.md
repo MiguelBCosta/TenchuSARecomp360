@@ -15,6 +15,9 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 - Distância de visão estendida, com neblina
 - Ícones de botões do Xbox no lugar dos do PlayStation (opcional)
 - Memory card em `.mcr`, salvo no armazenamento do console
+- Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
+- Carregamento direto dos arquivos, sem a espera do drive de CD (`--original-cd` volta ao antigo)
+- Reamostragem de áudio de melhor qualidade em efeitos, música e vídeos (`--linear-audio` volta à antiga)
 - Menu de debug (opcional): imortal, matar com 1 golpe, liberar todos os itens
 
 É um projeto em andamento, testado principalmente na Missão 1 e no emulador Xenia Canary.
@@ -45,8 +48,8 @@ No WSL, abra a distro uma vez antes, para criar o usuário. O assistente instala
 
 ## Jogar
 
-- **PC:** `saida\pc\jogar.bat`. O `.bat` aponta para o seu disco, então não mova o arquivo `.bin`.
-- **Xbox 360 / Xenia:** copie a pasta `saida\xbox360` (contém o `.xex` e o `tenchu.bin`) e execute `tenchu360.xex`.
+- **PC:** `saida\pc\jogar.bat`. Os dados do jogo ficam em `saida\pc\disc`.
+- **Xbox 360 / Xenia:** copie a pasta `saida\xbox360` (contém o `.xex` e a pasta `disc`) e execute `tenchu360.xex`.
 
 Menu de debug: segure **LB + RB + Back** (no PC, **Q + E + Espaço**).
 

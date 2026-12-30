@@ -27,6 +27,7 @@ struct PsxSpuVoice {
     int16_t   prev1 = 0;
     int16_t   prev2 = 0;
     int16_t   interp_prev = 0;
+    int16_t   history[2] = {}; // the two samples before interp_prev (cubic interpolation)
     int16_t   decoded[28] = {};
     uint32_t  sample_pos = 0; // 20.12 fixed point
     uint32_t  dec_idx = 28;
@@ -61,6 +62,11 @@ struct PsxSpu {
     uint32_t xa_rd = 0;
     uint32_t xa_wr = 0;
 
+    // false keeps the plain linear interpolation of voices and streamed audio.
+    bool high_quality = true;
+    static constexpr int kTaps = 16, kPhases = 7;
+    int16_t xa_history[kTaps * 2] = {}; // last input frames of the previous sector
+
     // Mixing buffer
     std::vector<int16_t> mix_buf;
     int32_t mix_cycle_accum = 0;
@@ -69,6 +75,8 @@ struct PsxSpu {
     uint16_t read_reg16(uint32_t phys);
     void write_reg16(uint32_t phys, uint16_t val);
     void dma_transfer(PsxContext& ctx, uint32_t madr, uint32_t bcr, uint32_t chcr);
+    // Streamed audio to 44.1 kHz: out = in * 7 / num (num = 6 for 37.8 kHz, 3 for 18.9 kHz).
+    size_t resample_xa(const int16_t* in_lr, size_t in_frames, size_t num, int16_t* out_lr);
     void push_xa_sector(const uint8_t subheader[4], const uint8_t payload[2324]);
     void tick(PsxContext& ctx, uint32_t cpu_cycles);
 

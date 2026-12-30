@@ -4,6 +4,7 @@
 #include "platform/pal.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 static const int32_t kAdpcmF0[5] = { 0, 60, 115, 98, 122 };
@@ -17,10 +18,67 @@ static inline int32_t clamp_env(int32_t v) {
     return std::clamp(v, 0, 0x7FFF);
 }
 
+namespace {
+// Windowed-sinc low-pass, one row per output phase (positions k/7 between two input samples).
+struct SincTable {
+    int16_t c[PsxSpu::kPhases][PsxSpu::kTaps];
+    SincTable() {
+        const double pi = 3.14159265358979323846;
+        for (int p = 0; p < PsxSpu::kPhases; ++p) {
+            double raw[PsxSpu::kTaps], sum = 0.0;
+            for (int t = 0; t < PsxSpu::kTaps; ++t) {
+                const double x = (double)(t - (PsxSpu::kTaps / 2 - 1)) - (double)p / PsxSpu::kPhases;
+                const double a = pi * x * 0.92; // cut just below the input's Nyquist frequency
+                const double sinc = (x == 0.0) ? 1.0 : std::sin(a) / a;
+                const double w = 0.5 + 0.5 * std::cos(pi * x / (PsxSpu::kTaps / 2)); // Hann window
+                raw[t] = sinc * w;
+                sum += raw[t];
+            }
+            for (int t = 0; t < PsxSpu::kTaps; ++t) c[p][t] = (int16_t)std::lround(raw[t] / sum * 16384.0);
+        }
+    }
+};
+} // namespace
+
+size_t PsxSpu::resample_xa(const int16_t* in_lr, size_t in_frames, size_t num, int16_t* out_lr) {
+    static const SincTable table;
+    const size_t out_frames = (in_frames * (size_t)kPhases) / num;
+    // Index -kTaps..in_frames-1: the previous sector's tail followed by this one.
+    auto sample = [&](ptrdiff_t i, int ch) -> int32_t {
+        return (i < 0) ? xa_history[(kTaps + i) * 2 + ch] : in_lr[i * 2 + ch];
+    };
+    for (size_t i = 0; i < out_frames; ++i) {
+        const size_t pos = i * num;
+        const int16_t* k = table.c[pos % kPhases];
+        const ptrdiff_t first = (ptrdiff_t)(pos / kPhases) - kTaps + 1;
+        for (int ch = 0; ch < 2; ++ch) {
+            int32_t acc = 0;
+            for (int t = 0; t < kTaps; ++t) acc += sample(first + t, ch) * k[t];
+            out_lr[i * 2 + ch] = clamp16(acc >> 14);
+        }
+    }
+    for (int t = 0; t < kTaps; ++t) {
+        for (int ch = 0; ch < 2; ++ch) xa_history[t * 2 + ch] = (int16_t)sample((ptrdiff_t)in_frames - kTaps + t, ch);
+    }
+    return out_frames;
+}
+
+// Catmull-Rom spline through p1 (frac = 0) and p2 (frac = 0x1000). Integer only: int to float
+// conversions are expensive on the console, and this runs for every voice and sample.
+static inline int32_t cubic(int32_t p0, int32_t p1, int32_t p2, int32_t p3, int32_t frac) {
+    const int32_t t = frac >> 1; // 11 bits keeps every product inside 32 bits
+    const int32_t a = -p0 + 3 * p1 - 3 * p2 + p3; // twice the spline coefficients
+    const int32_t b = 2 * p0 - 5 * p1 + 4 * p2 - p3;
+    const int32_t c = p2 - p0;
+    const int32_t v = ((((((a * t) >> 11) + b) * t) >> 11) + c) * t;
+    return clamp16(p1 + (v >> 12));
+}
+
 void PsxSpu::reset() {
     std::memset(ram, 0, sizeof(ram));
     std::memset(regs, 0, sizeof(regs));
     std::memset(xa_ring, 0, sizeof(xa_ring));
+    std::memset(xa_history, 0, sizeof(xa_history));
     for (auto& v : voices) v = PsxSpuVoice{};
     transfer_addr = 0;
     spucnt = 0xC001u;
@@ -93,6 +151,7 @@ void PsxSpu::write_reg16(uint32_t phys, uint16_t val) {
                     v.cur_addr = v.start_addr;
                     v.prev1 = v.prev2 = 0;
                     v.interp_prev = 0;
+                    v.history[0] = v.history[1] = 0;
                     v.sample_pos = 0;
                     v.dec_idx = 28;
                     v.block_flags = 0;
@@ -112,6 +171,7 @@ void PsxSpu::write_reg16(uint32_t phys, uint16_t val) {
                     v.cur_addr = v.start_addr;
                     v.prev1 = v.prev2 = 0;
                     v.interp_prev = 0;
+                    v.history[0] = v.history[1] = 0;
                     v.sample_pos = 0;
                     v.dec_idx = 28;
                     v.block_flags = 0;
@@ -376,6 +436,12 @@ void PsxSpu::push_xa_sector(const uint8_t subheader[4], const uint8_t payload[23
         }
     }
 
+    std::vector<int16_t> smooth;
+    if (high_quality) {
+        smooth.resize(out_frames * 2);
+        resample_xa(out_lr.data(), in_frames, num, smooth.data());
+    }
+
     for (size_t i = 0; i < out_frames; ++i) {
         const size_t pos_num = i * num;
         const size_t s0 = pos_num / den;
@@ -390,6 +456,11 @@ void PsxSpu::push_xa_sector(const uint8_t subheader[4], const uint8_t payload[23
 
         int16_t ol = (int16_t)(l0 + ((l1 - l0) * (int32_t)frac) / (int32_t)den);
         int16_t or_ = (int16_t)(r0 + ((r1 - r0) * (int32_t)frac) / (int32_t)den);
+
+        if (high_quality) {
+            ol = smooth[i * 2 + 0];
+            or_ = smooth[i * 2 + 1];
+        }
 
         const uint32_t wi = (xa_wr & XA_RING_MASK) * 2u;
         xa_ring[wi + 0] = ol;
@@ -438,7 +509,10 @@ void PsxSpu::mix_samples(PsxContext& ctx, uint32_t num_frames) {
                 if (!v.key_on) continue;
 
                 const int32_t frac = (int32_t)(v.sample_pos & 0xFFFu);
-                int32_t smp = v.interp_prev + (((v.decoded[v.dec_idx] - v.interp_prev) * frac) >> 12);
+                // The cubic runs one sample behind so that it has a neighbour on both sides.
+                int32_t smp = high_quality
+                    ? cubic(v.history[0], v.history[1], v.interp_prev, v.decoded[v.dec_idx], frac)
+                    : v.interp_prev + (((v.decoded[v.dec_idx] - v.interp_prev) * frac) >> 12);
 
                 step_adsr(v);
                 smp = (smp * v.env_level) >> 15;
@@ -449,6 +523,8 @@ void PsxSpu::mix_samples(PsxContext& ctx, uint32_t num_frames) {
                 v.sample_pos += std::min<uint32_t>(v.pitch, 0x4000u);
                 while (v.sample_pos >= 0x1000u) {
                     v.sample_pos -= 0x1000u;
+                    v.history[0] = v.history[1];
+                    v.history[1] = v.interp_prev;
                     v.interp_prev = v.decoded[v.dec_idx];
                     v.dec_idx++;
                     if (v.dec_idx >= 28) {

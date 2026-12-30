@@ -15,6 +15,9 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 - Extended view distance, with fog
 - Xbox button icons in place of the PlayStation ones (optional)
 - Memory card as `.mcr`, saved to the console's storage
+- Plays from the extracted files (a `disc` folder): no `.bin` needed to run
+- Files load directly, without waiting for the CD drive (`--original-cd` restores the old way)
+- Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)
 - Debug menu (optional): invincibility, one-hit kills, unlock all items
 
 This is a work in progress, tested mainly on Mission 1 and on the Xenia Canary emulator.
@@ -45,8 +48,8 @@ For WSL, open the distribution once beforehand to create your user. The assistan
 
 ## Playing
 
-- **PC:** `output\pc\jogar.bat`. It points at your disc, so do not move the `.bin` file.
-- **Xbox 360 / Xenia:** copy the `output\xbox360` folder (the `.xex` and `tenchu.bin`) and run `tenchu360.xex`.
+- **PC:** `output\pc\jogar.bat`. The game data is in `output\pc\disc`.
+- **Xbox 360 / Xenia:** copy the `output\xbox360` folder (the `.xex` and the `disc` folder) and run `tenchu360.xex`.
 
 Debug menu: hold **LB + RB + Back** (on PC, **Q + E + Space**).
 
