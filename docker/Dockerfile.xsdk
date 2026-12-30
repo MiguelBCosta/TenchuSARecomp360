@@ -1,0 +1,25 @@
+FROM debian:trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential bison flex texinfo \
+    libgmp-dev libmpfr-dev libmpc-dev \
+    curl xz-utils patch python3 cmake ninja-build git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned to the xsdk revision this project is tested with.
+ARG XSDK_REV=6fc921789543ca47eb869419dfef9fac35912999
+RUN git clone https://github.com/xenosworks/xsdk.git /opt/xsdk && git -C /opt/xsdk checkout "$XSDK_REV"
+
+RUN cd /opt/xsdk && \
+    chmod +x tools/toolchain/build.sh && \
+    PREFIX=/opt/xsdk-gcc WORK=/tmp/xsdk-work JOBS=$(nproc) bash tools/toolchain/build.sh && \
+    rm -rf /tmp/xsdk-work
+
+RUN cd /opt/xsdk && \
+    make -j$(nproc) TOOLCHAIN=/opt/xsdk-gcc/bin/powerpc-xsdk-elf- build/libxsdk.a
+
+ENV XSDK_ROOT=/opt/xsdk
+ENV XSDK_TOOLCHAIN=/opt/xsdk-gcc
+ENV PATH="/opt/xsdk-gcc/bin:${PATH}"
+
+WORKDIR /work

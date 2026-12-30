@@ -1,0 +1,9 @@
+#pragma once
+
+#include <cstdint>
+
+struct PsxContext;
+
+// Returns true if the hook completely replaced the original function (caller returns immediately).
+// Returns false to continue running the original recompiled function (e.g. after tweaking args).
+bool tenchu_main_hook(PsxContext& ctx, uint32_t addr);

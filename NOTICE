@@ -1,0 +1,5 @@
+Third-party material in this repository
+
+runtime/gpu/hd_ui_atlas.h contains glyphs rendered from Droid Sans Bold and
+Droid Serif Bold, Copyright (C) 2008 Google Corp., licensed under the Apache
+License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

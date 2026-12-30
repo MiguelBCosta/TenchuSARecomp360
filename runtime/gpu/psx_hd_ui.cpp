@@ -1,0 +1,805 @@
+#include "gpu/psx_hd_ui.h"
+#include "gpu/hd_ui_atlas.h"
+#include "gpu/psx_gpu.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace psx_hd_ui {
+
+static constexpr HdUiSheetDef kSheets[kSheetCount] = {
+    // id, name, ix, iy, iw, ih, tpage_key, u0, v0, pw, ph, req_clut_y, hd_w, hd_h, content_w, content_h, flags
+    { SHEET_FONT322,       "FONT322",       640, 256,  48, 160, 0x01A,   0,   0, 192, 160, 0xFFFF, 512, 512, 512, 480, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_OPTS,     "MENU_OPTS",     640,   0,  25, 120, 0x00A,   0,   0, 100, 120,    242, 512, 512, 400, 480, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_SELEXIT,  "MENU_SELEXIT",  448, 483,  26,  20, 0x017,   0, 227, 104,  20,    245, 512, 128, 416,  80, HD_FLAG_FORCE_OPAQUE },
+    { SHEET_MENU_OKCANC,   "MENU_OKCANC",   480, 234,  27,  16, 0x007, 128, 234, 108,  16,    244, 512,  64, 432,  64, HD_FLAG_FORCE_OPAQUE },
+    { SHEET_MENU_NORM_OFF, "MENU_NORM_OFF", 480,  86,  18, 108, 0x007, 128,  86,  72, 108,    243, 256, 512, 256, 384, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_LANG,     "MENU_LANG",     480,   0,  18,  84, 0x007, 128,   0,  72,  84,    249, 256, 512, 256, 298, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_CTRL_DEF, "MENU_CTRL_DEF", 612, 407,  20,  96, 0x019, 144, 151,  80,  96,    243, 512, 512, 320, 384, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_CTRL_LBL, "MENU_CTRL_LBL", 576, 133,  15,  72, 0x009,   0, 133,  60,  72,    245, 256, 512, 240, 288, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_LOADSAVE, "MENU_LOADSAVE", 480, 194,  25,  40, 0x007, 128, 194, 100,  40,    246, 512, 256, 400, 160, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_MUSFX,    "MENU_MUSFX",    576, 205,  22,  40, 0x009,   0, 205,  88,  40,    242, 512, 256, 352, 160, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_PLAYMFX,  "MENU_PLAYMFX",  640, 180,  34,  32, 0x00A,   0, 180, 136,  32,    241, 512, 128, 512, 120, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_DIGITS,   "MENU_DIGITS",   640, 144,  35,  16, 0x00A,   0, 144, 140,  16,    246, 512,  64, 490,  56, HD_FLAG_CLUT_TINT },
+    { SHEET_MENU_LEVELS,   "MENU_LEVELS",   481, 336,  11, 176, 0x017, 132,  80,  44, 176,    248, 256, 512, 128, 512, HD_FLAG_NONE },
+    { SHEET_MENU_LAYOUT,   "MENU_LAYOUT",   320, 487,  62,  12, 0x015,   0, 231, 248,  12,    247, 512,  64, 496,  24, HD_FLAG_NONE },
+    { SHEET_MENU_HDR1,     "MENU_HDR1",     592,   2,  34, 144, 0x009,  64,   2, 136, 144,    247, 512, 512, 480, 508, HD_FLAG_NONE },
+    { SHEET_MENU_HDR2,     "MENU_HDR2",     512, 112,  34, 120, 0x008,   0, 112, 136, 120,    248, 512, 512, 480, 424, HD_FLAG_NONE },
+    { SHEET_TTL_SEL,       "TTL_SEL",       320,   0,  28,  96, 0x005,   0,   0, 112,  96,    200, 512, 512, 448, 384, HD_FLAG_NONE },
+    { SHEET_TTL_UNSEL,     "TTL_UNSEL",     348,   0,  28,  96, 0x005, 112,   0, 112,  96,    201, 512, 512, 448, 384, HD_FLAG_NONE },
+    { SHEET_TTL_COPY_L,    "TTL_COPY_L",    512,   0,  38,  52, 0x008,   0,   0, 152,  52,    250, 512, 256, 456, 156, HD_FLAG_CLUT_TINT },
+    { SHEET_TTL_COPY_R,    "TTL_COPY_R",    512,  52,  38,  52, 0x008,   0,  52, 152,  52,    251, 512, 256, 456, 156, HD_FLAG_CLUT_TINT },
+    { SHEET_MBUTTON,       "MBUTTON",       968, 256,  24,  32, 0x01F,  32,   0,  96,  32,    511, 512, 128, 384, 128, HD_FLAG_NONE },
+    { SHEET_XTOSEL,        "XTOSEL",        992, 256,  16,  16, 0x01F, 128,   0,  64,  16,    511, 256,  64, 256,  64, HD_FLAG_FORCE_OPAQUE },
+    { SHEET_GOVER_PROMPT,  "GOVER_PROMPT",  640, 400,  40,  20, 0x01A,   0, 144, 160,  20,    504, 512, 128, 480,  60, HD_FLAG_NONE },
+};
+
+const HdUiSheetDef& get_sheet_def(uint32_t sheet_id) {
+    if (sheet_id >= kSheetCount) return kSheets[0];
+    return kSheets[sheet_id];
+}
+
+static inline bool rects_overlap(uint32_t ax, uint32_t ay, uint32_t aw, uint32_t ah,
+                                 uint32_t bx, uint32_t by, uint32_t bw, uint32_t bh) {
+    return (ax < bx + bw) && (bx < ax + aw) && (ay < by + bh) && (by < ay + ah);
+}
+
+void on_vram_upload(PsxGpu& gpu, uint32_t xfer_x, uint32_t xfer_y, uint32_t xfer_w, uint32_t xfer_h) {
+    for (uint32_t i = 0; i < kSheetCount; ++i) {
+        const HdUiSheetDef& d = kSheets[i];
+        const uint64_t bit = 1ULL << i;
+        if (rects_overlap(xfer_x, xfer_y, xfer_w, xfer_h, d.ix, d.iy, d.iw, d.ih)) {
+            if (xfer_x == d.ix && xfer_y == d.iy && xfer_w == d.iw && xfer_h == d.ih) {
+                gpu.hd_ui_active_mask |= bit;
+            } else {
+                gpu.hd_ui_active_mask &= ~bit;
+            }
+        }
+    }
+}
+
+void on_vram_copy(PsxGpu& gpu, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    for (uint32_t i = 0; i < kSheetCount; ++i) {
+        const HdUiSheetDef& d = kSheets[i];
+        if (rects_overlap(x, y, w, h, d.ix, d.iy, d.iw, d.ih)) {
+            gpu.hd_ui_active_mask &= ~(1ULL << i);
+        }
+    }
+}
+
+static bool match_sheet_uv(const HdUiSheetDef& d, const PsxHwPrim& pr) {
+    int32_t umin = pr.v[0].u, umax = pr.v[0].u;
+    int32_t vmin = pr.v[0].v, vmax = pr.v[0].v;
+    for (int i = 1; i < 3; ++i) {
+        if (pr.v[i].u < umin) umin = pr.v[i].u;
+        if (pr.v[i].u > umax) umax = pr.v[i].u;
+        if (pr.v[i].v < vmin) vmin = pr.v[i].v;
+        if (pr.v[i].v > vmax) vmax = pr.v[i].v;
+    }
+    if (umax <= umin || vmax <= vmin) return false;
+    const int32_t x0 = (int32_t)d.u0;
+    const int32_t y0 = (int32_t)d.v0;
+    const int32_t x1 = x0 + (int32_t)d.pw;
+    const int32_t y1 = y0 + (int32_t)d.ph;
+    // Containment with slight tolerance (+-2 texels) for PS1 rect rounding.
+    if (umin < x0 - 2 || umax > x1 + 2 || vmin < y0 - 2 || vmax > y1 + 2) return false;
+    // Midpoint must lie strictly inside the sheet bounds.
+    const int32_t umid = (umin + umax) >> 1;
+    const int32_t vmid = (vmin + vmax) >> 1;
+    return (umid >= x0 && umid < x1 && vmid >= y0 && vmid < y1);
+}
+
+static constexpr uint32_t build_hd_tpage_mask() {
+    uint32_t m = 0;
+    for (uint32_t i = 0; i < kSheetCount; ++i) {
+        if (kSheets[i].tpage_key < 32u) {
+            m |= (1u << kSheets[i].tpage_key);
+        }
+    }
+    return m;
+}
+static constexpr uint32_t kHdTpageMask = build_hd_tpage_mask();
+
+int32_t match_prim(uint64_t active_mask, const PsxHwPrim& pr) {
+    if (active_mask == 0 || (pr.flags & PSX_HW_TEXTURED) == 0) return -1;
+    if ((pr.flags & PSX_HW_PGXP) != 0u) return -1; // 3D PGXP world geometry is never a 2D menu sheet
+    const uint16_t tpage_key = (uint16_t)(pr.tpage & 0x19Fu);
+    if (tpage_key >= 32u || (kHdTpageMask & (1u << tpage_key)) == 0u) return -1;
+    const uint16_t clut_y = (uint16_t)((pr.clut >> 6) & 0x1FFu);
+
+    // Pass 1: exact CLUT y match (ensures GOVER_PROMPT wins over FONT322 on tpage 0x01A)
+    for (uint32_t i = 0; i < kSheetCount; ++i) {
+        if ((active_mask & (1ULL << i)) == 0) continue;
+        const HdUiSheetDef& d = kSheets[i];
+        if (d.req_clut_y == 0xFFFFu) continue;
+        if (d.tpage_key != tpage_key || d.req_clut_y != clut_y) continue;
+        if (match_sheet_uv(d, pr)) return (int32_t)i;
+    }
+
+    // Pass 2: wildcard CLUT y sheets (FONT322)
+    for (uint32_t i = 0; i < kSheetCount; ++i) {
+        if ((active_mask & (1ULL << i)) == 0) continue;
+        const HdUiSheetDef& d = kSheets[i];
+        if (d.req_clut_y != 0xFFFFu) continue;
+        if (d.tpage_key != tpage_key) continue;
+        if (match_sheet_uv(d, pr)) return (int32_t)i;
+    }
+    return -1;
+}
+
+void sample_clut_tint(const PsxGpu& gpu, uint16_t clut, float& out_r, float& out_g, float& out_b) {
+    const uint32_t cx = (clut & 0x3Fu) * 16u;
+    const uint32_t cy = (clut >> 6) & 0x1FFu;
+    int32_t best_lum = -1;
+    uint16_t best_px = 0;
+    const uint16_t* row = &gpu.vram[(cy & 511u) * PsxGpu::VRAM_W];
+    for (uint32_t i = 0; i < 16u; ++i) {
+        uint16_t p = row[(cx + i) & 1023u];
+        if (p == 0) continue;
+        int32_t r = p & 0x1Fu;
+        int32_t g = (p >> 5) & 0x1Fu;
+        int32_t b = (p >> 10) & 0x1Fu;
+        int32_t lum = r * 3 + g * 6 + b;
+        if (lum > best_lum) {
+            best_lum = lum;
+            best_px = p;
+        }
+    }
+    if (best_lum <= 0) {
+        out_r = out_g = out_b = 1.0f;
+        return;
+    }
+    out_r = (float)(best_px & 0x1Fu) * (1.0f / 31.0f);
+    out_g = (float)((best_px >> 5) & 0x1Fu) * (1.0f / 31.0f);
+    out_b = (float)((best_px >> 10) & 0x1Fu) * (1.0f / 31.0f);
+}
+
+// ============================================================================
+// Software ARGB canvas & PackBits RLE glyph renderer (scratch buffer <= 64x64)
+// ============================================================================
+namespace {
+
+// Static scratch buffer for decoding one glyph at a time (never on stack).
+static uint8_t g_glyph_buf[64 * 64];
+
+enum FontKind : uint8_t { FONT_SANS = 0, FONT_SERIF = 1 };
+enum Align : uint8_t { ALIGN_LEFT = 0, ALIGN_CENTER = 1 };
+
+struct Canvas {
+    uint32_t* px;
+    int32_t w;
+    int32_t h;
+};
+
+static inline void blend_pixel_over(Canvas& c, int32_t x, int32_t y, uint8_t sr, uint8_t sg, uint8_t sb, uint8_t sa) {
+    if (sa == 0 || x < 0 || y < 0 || x >= c.w || y >= c.h) return;
+    uint32_t& dst = c.px[y * c.w + x];
+    if (sa == 255) {
+        dst = (0xFFu << 24) | ((uint32_t)sr << 16) | ((uint32_t)sg << 8) | sb;
+        return;
+    }
+    const uint32_t da = (dst >> 24) & 0xFFu;
+    if (da == 0) {
+        dst = ((uint32_t)sa << 24) | ((uint32_t)sr << 16) | ((uint32_t)sg << 8) | sb;
+        return;
+    }
+    const float fa = (float)sa * (1.0f / 255.0f);
+    const float fda = (float)da * (1.0f / 255.0f);
+    const float out_a = fa + fda * (1.0f - fa);
+    const float inv_a = 1.0f / out_a;
+    const float dr = (float)((dst >> 16) & 0xFFu);
+    const float dg = (float)((dst >> 8) & 0xFFu);
+    const float db = (float)(dst & 0xFFu);
+    const uint32_t oa = (uint32_t)std::clamp((int32_t)(out_a * 255.0f + 0.5f), 0, 255);
+    const uint32_t or_ = (uint32_t)std::clamp((int32_t)((sr * fa + dr * fda * (1.0f - fa)) * inv_a + 0.5f), 0, 255);
+    const uint32_t og = (uint32_t)std::clamp((int32_t)((sg * fa + dg * fda * (1.0f - fa)) * inv_a + 0.5f), 0, 255);
+    const uint32_t ob = (uint32_t)std::clamp((int32_t)((sb * fa + db * fda * (1.0f - fa)) * inv_a + 0.5f), 0, 255);
+    dst = (oa << 24) | (or_ << 16) | (og << 8) | ob;
+}
+
+static void decode_packbits(const uint8_t* blob, uint32_t off, uint32_t total, uint8_t* out) {
+    uint32_t i = off;
+    uint32_t o = 0;
+    while (o < total) {
+        uint8_t ctrl = blob[i++];
+        if (ctrl < 128u) {
+            uint32_t cnt = (uint32_t)ctrl + 1u;
+            for (uint32_t k = 0; k < cnt && o < total; ++k) out[o++] = blob[i++];
+        } else {
+            uint32_t cnt = (uint32_t)(ctrl - 128u) + 2u;
+            uint8_t val = blob[i++];
+            for (uint32_t k = 0; k < cnt && o < total; ++k) out[o++] = val;
+        }
+    }
+}
+
+static void get_font_info(FontKind fk, const hd_ui_atlas::Glyph*& glyphs, uint32_t& count,
+                          const uint8_t*& blob, int32_t& ascent, int32_t& descent) {
+    if (fk == FONT_SERIF) {
+        glyphs = hd_ui_atlas::kFontSerifGlyphs;
+        count = hd_ui_atlas::kFontSerifCount;
+        blob = hd_ui_atlas::kFontSerifBlob;
+        ascent = hd_ui_atlas::kFontSerifAscent;
+        descent = hd_ui_atlas::kFontSerifDescent;
+    } else {
+        glyphs = hd_ui_atlas::kFontSansGlyphs;
+        count = hd_ui_atlas::kFontSansCount;
+        blob = hd_ui_atlas::kFontSansBlob;
+        ascent = hd_ui_atlas::kFontSansAscent;
+        descent = hd_ui_atlas::kFontSansDescent;
+    }
+}
+
+static int32_t next_glyph_idx(FontKind fk, const char*& p) {
+    uint8_t c = (uint8_t)(*p++);
+    if (c == 0) return -1;
+    // Handle UTF-8 copyright sign © (0xC2 0xA9)
+    if (c == 0xC2u && (uint8_t)(*p) == 0xA9u) {
+        p++;
+        return (fk == FONT_SANS) ? (int32_t)hd_ui_atlas::kFontSansCopyrightIdx : (int32_t)('c' - 0x20);
+    }
+    if (c == 0x01u && fk == FONT_SANS) return (int32_t)hd_ui_atlas::kFontSansCopyrightIdx;
+    if (c >= 0x20u && c <= 0x7Eu) return (int32_t)(c - 0x20u);
+    if (fk == FONT_SANS && c >= 0xC0u) return (int32_t)(96u + (c - 0xC0u));
+    return 0; // space fallback
+}
+
+static float sample_alpha_bilinear(const uint8_t* img, int32_t w, int32_t h, float sx, float sy) {
+    if (sx <= -1.0f || sy <= -1.0f || sx >= (float)w || sy >= (float)h) return 0.0f;
+    int32_t x0 = (int32_t)std::floor(sx);
+    int32_t y0 = (int32_t)std::floor(sy);
+    float fx = sx - (float)x0;
+    float fy = sy - (float)y0;
+    auto at = [&](int32_t x, int32_t y) -> float {
+        if (x < 0 || y < 0 || x >= w || y >= h) return 0.0f;
+        return (float)img[y * w + x];
+    };
+    float top = at(x0, y0) * (1.0f - fx) + at(x0 + 1, y0) * fx;
+    float bot = at(x0, y0 + 1) * (1.0f - fx) + at(x0 + 1, y0 + 1) * fx;
+    return top * (1.0f - fy) + bot * fy;
+}
+
+static void draw_glyph_scaled(Canvas& c, const uint8_t* src, int32_t sw, int32_t sh,
+                              float dx, float dy, float scale_x, float scale_y,
+                              uint32_t color_argb, float alpha_mul,
+                              int32_t clip_x0, int32_t clip_x1) {
+    if (sw <= 0 || sh <= 0 || scale_x <= 0.0f || scale_y <= 0.0f) return;
+    const uint8_t cr = (uint8_t)((color_argb >> 16) & 0xFFu);
+    const uint8_t cg = (uint8_t)((color_argb >> 8) & 0xFFu);
+    const uint8_t cb = (uint8_t)(color_argb & 0xFFu);
+    const float ca = (float)((color_argb >> 24) & 0xFFu) * (1.0f / 255.0f) * alpha_mul;
+    const float dw = (float)sw * scale_x;
+    const float dh = (float)sh * scale_y;
+
+    int32_t ix0 = std::max(clip_x0, (int32_t)std::floor(dx));
+    int32_t ix1 = std::min(clip_x1, (int32_t)std::ceil(dx + dw));
+    int32_t iy0 = std::max(0, (int32_t)std::floor(dy));
+    int32_t iy1 = std::min(c.h, (int32_t)std::ceil(dy + dh));
+    const float inv_sx = 1.0f / scale_x;
+    const float inv_sy = 1.0f / scale_y;
+
+    for (int32_t y = iy0; y < iy1; ++y) {
+        float sy = ((float)y + 0.5f - dy) * inv_sy - 0.5f;
+        for (int32_t x = ix0; x < ix1; ++x) {
+            float sx = ((float)x + 0.5f - dx) * inv_sx - 0.5f;
+            float a = sample_alpha_bilinear(src, sw, sh, sx, sy) * ca;
+            if (a > 0.5f) {
+                blend_pixel_over(c, x, y, cr, cg, cb, (uint8_t)std::min(255.0f, a + 0.5f));
+            }
+        }
+    }
+}
+
+static float measure_text(FontKind fk, const char* text) {
+    const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(fk, glyphs, count, blob, asc, desc);
+    float total = 0.0f;
+    const char* p = text;
+    while (*p) {
+        int32_t gi = next_glyph_idx(fk, p);
+        if (gi >= 0 && (uint32_t)gi < count) total += (float)glyphs[gi].adv;
+    }
+    return total;
+}
+
+static void draw_text_pass(Canvas& c, FontKind fk, const char* text, float pen_x, float baseline_y,
+                           float scale_x, float scale_y, uint32_t color_argb, float alpha_mul,
+                           int32_t clip_x0, int32_t clip_x1, int32_t x_shift) {
+    const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(fk, glyphs, count, blob, asc, desc);
+    const char* p = text;
+    float px = pen_x;
+    while (*p) {
+        int32_t gi = next_glyph_idx(fk, p);
+        if (gi < 0 || (uint32_t)gi >= count) continue;
+        const hd_ui_atlas::Glyph& g = glyphs[gi];
+        if (g.w > 0 && g.h > 0 && (uint32_t)g.w * g.h <= sizeof(g_glyph_buf)) {
+            decode_packbits(blob, g.off, (uint32_t)g.w * g.h, g_glyph_buf);
+            float dx = px + (float)g.bx * scale_x - (float)x_shift;
+            float dy = baseline_y + (float)g.by * scale_y;
+            draw_glyph_scaled(c, g_glyph_buf, g.w, g.h, dx, dy, scale_x, scale_y,
+                              color_argb, alpha_mul, clip_x0, clip_x1);
+        }
+        px += (float)g.adv * scale_x;
+    }
+}
+
+struct TextStyle {
+    FontKind font = FONT_SANS;
+    Align align = ALIGN_CENTER;
+    uint32_t fg = 0xFFFFFFFFu;
+    uint32_t outline = 0x00000000u; // alpha == 0 -> no outline
+    float outline_px = 0.0f;
+    float shadow_x = 0.0f;
+    float shadow_y = 0.0f;
+    uint32_t shadow_col = 0x00000000u;
+    bool allow_hscale_up = false;
+    int32_t x_shift = 0;            // virtual x offset subtracted when drawing split sheets
+    int32_t clip_x0 = 0;
+    int32_t clip_x1 = 10000;
+};
+
+static void draw_text_box(Canvas& c, const char* text, float bx, float by, float bw, float bh,
+                          const TextStyle& st) {
+    const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(st.font, glyphs, count, blob, asc, desc);
+    float raw_h = (float)(asc + desc);
+    float scale_y = (bh * 0.96f) / std::max(1.0f, raw_h);
+    float raw_w = measure_text(st.font, text);
+    float scale_x = scale_y;
+    if (raw_w * scale_x > bw && raw_w > 0.0f) {
+        scale_x = bw / raw_w;
+    } else if (st.allow_hscale_up && raw_w > 0.0f) {
+        scale_x = std::min(scale_y * 1.15f, bw / raw_w);
+    }
+    float drawn_w = raw_w * scale_x;
+    float pen_x = (st.align == ALIGN_CENTER) ? (bx + (bw - drawn_w) * 0.5f) : bx;
+    float baseline_y = by + (bh - (float)asc * scale_y) * 0.5f + (float)asc * scale_y - (float)desc * scale_y * 0.30f;
+
+    const int32_t cx0 = std::max(0, st.clip_x0);
+    const int32_t cx1 = std::min(c.w, st.clip_x1);
+
+    // Subtle drop shadow pass
+    if ((st.shadow_col >> 24) != 0) {
+        draw_text_pass(c, st.font, text, pen_x + st.shadow_x, baseline_y + st.shadow_y,
+                       scale_x, scale_y, st.shadow_col, 1.0f, cx0, cx1, st.x_shift);
+    }
+
+    // Crisp multi-ring outline pass (if enabled)
+    if ((st.outline >> 24) != 0 && st.outline_px > 0.0f) {
+        static const float kDirs[8][2] = {
+            { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+            { -0.71f, -0.71f }, { 0.71f, -0.71f }, { -0.71f, 0.71f }, { 0.71f, 0.71f }
+        };
+        if (st.outline_px > 2.2f) {
+            for (int d = 0; d < 8; ++d) {
+                draw_text_pass(c, st.font, text,
+                               pen_x + kDirs[d][0] * st.outline_px,
+                               baseline_y + kDirs[d][1] * st.outline_px,
+                               scale_x, scale_y, st.outline, 0.65f, cx0, cx1, st.x_shift);
+            }
+        }
+        const float r_in = (st.outline_px > 2.2f) ? (st.outline_px * 0.55f) : st.outline_px;
+        for (int d = 0; d < 8; ++d) {
+            draw_text_pass(c, st.font, text,
+                           pen_x + kDirs[d][0] * r_in,
+                           baseline_y + kDirs[d][1] * r_in,
+                           scale_x, scale_y, st.outline, 0.90f, cx0, cx1, st.x_shift);
+        }
+    }
+
+    // Main foreground pass
+    draw_text_pass(c, st.font, text, pen_x, baseline_y, scale_x, scale_y,
+                   st.fg, 1.0f, cx0, cx1, st.x_shift);
+}
+
+static void draw_badge_scaled(Canvas& c, uint32_t icon, float dx, float dy, float dw, float dh) {
+    if (icon >= hd_ui_atlas::kBadgeCount || dw <= 0.0f || dh <= 0.0f) return;
+    const hd_ui_atlas::BadgeAsset& b = hd_ui_atlas::kBadges[icon];
+    const int32_t S = (int32_t)hd_ui_atlas::kBadgeSize;
+    int32_t ix0 = std::max(0, (int32_t)std::floor(dx));
+    int32_t ix1 = std::min(c.w, (int32_t)std::ceil(dx + dw));
+    int32_t iy0 = std::max(0, (int32_t)std::floor(dy));
+    int32_t iy1 = std::min(c.h, (int32_t)std::ceil(dy + dh));
+    const float sx_step = (float)S / dw;
+    const float sy_step = (float)S / dh;
+
+    auto sample_p = [&](int32_t x, int32_t y, float& pr, float& pg, float& pb, float& pa) {
+        if (x < 0 || y < 0 || x >= S || y >= S) { pr = pg = pb = pa = 0.0f; return; }
+        uint32_t col = b.palette[b.pixels[y * S + x]];
+        pa = (float)((col >> 24) & 0xFFu);
+        // Premultiply for halo-free bilinear filtering
+        float f = pa * (1.0f / 255.0f);
+        pr = (float)((col >> 16) & 0xFFu) * f;
+        pg = (float)((col >> 8) & 0xFFu) * f;
+        pb = (float)(col & 0xFFu) * f;
+    };
+
+    for (int32_t y = iy0; y < iy1; ++y) {
+        float sy = ((float)y + 0.5f - dy) * sy_step - 0.5f;
+        int32_t y0 = (int32_t)std::floor(sy);
+        float fy = sy - (float)y0;
+        for (int32_t x = ix0; x < ix1; ++x) {
+            float sx = ((float)x + 0.5f - dx) * sx_step - 0.5f;
+            int32_t x0 = (int32_t)std::floor(sx);
+            float fx = sx - (float)x0;
+            float r00, g00, b00, a00, r10, g10, b10, a10;
+            float r01, g01, b01, a01, r11, g11, b11, a11;
+            sample_p(x0, y0, r00, g00, b00, a00);
+            sample_p(x0 + 1, y0, r10, g10, b10, a10);
+            sample_p(x0, y0 + 1, r01, g01, b01, a01);
+            sample_p(x0 + 1, y0 + 1, r11, g11, b11, a11);
+            float r0 = r00 * (1 - fx) + r10 * fx, r1 = r01 * (1 - fx) + r11 * fx;
+            float g0 = g00 * (1 - fx) + g10 * fx, g1 = g01 * (1 - fx) + g11 * fx;
+            float b0 = b00 * (1 - fx) + b10 * fx, b1 = b01 * (1 - fx) + b11 * fx;
+            float a0 = a00 * (1 - fx) + a10 * fx, a1 = a01 * (1 - fx) + a11 * fx;
+            float pa = a0 * (1 - fy) + a1 * fy;
+            if (pa < 1.0f) continue;
+            float inv = 255.0f / pa;
+            uint8_t sr = (uint8_t)std::clamp((int32_t)((r0 * (1 - fy) + r1 * fy) * inv + 0.5f), 0, 255);
+            uint8_t sg = (uint8_t)std::clamp((int32_t)((g0 * (1 - fy) + g1 * fy) * inv + 0.5f), 0, 255);
+            uint8_t sb = (uint8_t)std::clamp((int32_t)((b0 * (1 - fy) + b1 * fy) * inv + 0.5f), 0, 255);
+            uint8_t sa = (uint8_t)std::clamp((int32_t)(pa + 0.5f), 0, 255);
+            blend_pixel_over(c, x, y, sr, sg, sb, sa);
+        }
+    }
+}
+
+static void draw_rows(Canvas& c, const char* const* rows, uint32_t num_rows,
+                      float content_w, float content_h, float row_h_psx, float psx_h,
+                      float x_pad, float y_pad, const TextStyle& st) {
+    const float sy = content_h / psx_h;
+    const float sx = content_w / (st.font == FONT_SANS ? content_w : content_w);
+    (void)sx;
+    for (uint32_t i = 0; i < num_rows; ++i) {
+        float y = (i * row_h_psx + y_pad) * sy;
+        float h = (row_h_psx - y_pad * 2.0f) * sy;
+        draw_text_box(c, rows[i], x_pad, y, content_w - x_pad * 2.0f, h, st);
+    }
+}
+
+} // namespace
+
+void synthesize_badges_atlas(uint32_t* out_argb) {
+    std::memset(out_argb, 0, 256u * 64u * sizeof(uint32_t));
+    const uint32_t S = hd_ui_atlas::kBadgeSize;
+    for (uint32_t bi = 0; bi < hd_ui_atlas::kBadgeCount; ++bi) {
+        const hd_ui_atlas::BadgeAsset& b = hd_ui_atlas::kBadges[bi];
+        const uint32_t ox = bi * S;
+        for (uint32_t y = 0; y < S; ++y) {
+            for (uint32_t x = 0; x < S; ++x) {
+                out_argb[y * 256u + ox + x] = b.palette[b.pixels[y * S + x]];
+            }
+        }
+    }
+}
+
+void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb) {
+    const HdUiSheetDef& d = get_sheet_def(sheet_id);
+    std::memset(out_argb, 0, (size_t)d.hd_w * d.hd_h * sizeof(uint32_t));
+    Canvas c{ out_argb, (int32_t)d.hd_w, (int32_t)d.hd_h };
+    const float cw = (float)d.content_w;
+    const float ch = (float)d.content_h;
+    const float sx = cw / (float)d.pw;
+    const float sy = ch / (float)d.ph;
+
+    switch (sheet_id) {
+        case SHEET_FONT322: {
+            // 16x10 grid of 32x48 cells matching @322_FONT.TIM (192x160 = 12x16 px/cell)
+            const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+            int32_t asc, desc;
+            get_font_info(FONT_SANS, glyphs, count, blob, asc, desc);
+            const float cell_w = 32.0f;
+            const float cell_h = 48.0f;
+            const float scale_y = (cell_h - 8.0f) / (float)(asc + desc);
+            for (uint32_t idx = 0; idx < 160u && idx < count; ++idx) {
+                const hd_ui_atlas::Glyph& g = glyphs[idx];
+                if (g.w == 0 || g.h == 0 || (uint32_t)g.w * g.h > sizeof(g_glyph_buf)) continue;
+                decode_packbits(blob, g.off, (uint32_t)g.w * g.h, g_glyph_buf);
+                float col_x = (float)(idx % 16u) * cell_w;
+                float row_y = (float)(idx / 16u) * cell_h;
+                float scale_x = scale_y;
+                if ((float)g.w * scale_x > cell_w - 4.0f) scale_x = (cell_w - 4.0f) / (float)g.w;
+                float dx = col_x + (cell_w - (float)g.w * scale_x) * 0.5f;
+                float base_y = row_y + 4.0f + (float)asc * scale_y;
+                float dy = base_y + (float)g.by * scale_y;
+                dy = std::clamp(dy, row_y + 2.0f, row_y + cell_h - 2.0f - (float)g.h * scale_y);
+                int32_t cx0 = (int32_t)col_x;
+                int32_t cx1 = (int32_t)(col_x + cell_w);
+                draw_glyph_scaled(c, g_glyph_buf, g.w, g.h, dx + 1.5f, dy + 1.5f, scale_x, scale_y, 0xB0000000u, 1.0f, cx0, cx1);
+                draw_glyph_scaled(c, g_glyph_buf, g.w, g.h, dx, dy, scale_x, scale_y, 0xFFFFFFFFu, 1.0f, cx0, cx1);
+            }
+            break;
+        }
+        case SHEET_MENU_OPTS: {
+            static const char* const kRows[10] = {
+                "RECORD", "DIFFICULTY", "STEREO/MONO", "VOLUME", "MUSIC TEST",
+                "CONTROLLER", "FEEDBACK", "MEMORY CARD", "AUTO SAVE", "LANGUAGE"
+            };
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.shadow_col = 0xB8000000u;
+            st.shadow_x = 1.5f;
+            st.shadow_y = 1.5f;
+            draw_rows(c, kRows, 10, cw, ch, 12.0f, 120.0f, 2.0f * sx, 1.2f, st);
+            break;
+        }
+        case SHEET_MENU_SELEXIT: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.outline = 0xE80A0C12u;
+            st.outline_px = 2.4f;
+            draw_badge_scaled(c, 0u /*A*/, 1.5f * sx, 3.0f * sy, 14.5f * sx, 14.5f * sy);
+            draw_text_box(c, "Select", 17.5f * sx, 2.5f * sy, 37.5f * sx, 15.0f * sy, st);
+            draw_badge_scaled(c, 3u /*Y*/, 58.0f * sx, 3.0f * sy, 14.5f * sx, 14.5f * sy);
+            draw_text_box(c, "Exit", 74.0f * sx, 2.5f * sy, 28.0f * sx, 15.0f * sy, st);
+            break;
+        }
+        case SHEET_MENU_OKCANC: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.outline = 0xE80A0C12u;
+            st.outline_px = 2.2f;
+            draw_badge_scaled(c, 0u /*A*/, 1.5f * sx, 1.2f * sy, 13.5f * sx, 13.5f * sy);
+            draw_text_box(c, "Okay", 16.5f * sx, 1.0f * sy, 35.0f * sx, 14.0f * sy, st);
+            draw_badge_scaled(c, 3u /*Y*/, 53.5f * sx, 1.2f * sy, 13.5f * sx, 13.5f * sy);
+            draw_text_box(c, "Cancel", 68.5f * sx, 1.0f * sy, 38.0f * sx, 14.0f * sy, st);
+            break;
+        }
+        case SHEET_MENU_NORM_OFF: {
+            // Pure white mask (NO outline) so B-F subtractive wood-panel ink has zero artifacts.
+            static const char* const kRows[6] = { "Normal", "Hard", "Stereo", "Mono", "On", "Off" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            draw_rows(c, kRows, 6, cw, ch, 18.0f, 108.0f, 2.0f * sx, 1.2f, st);
+            break;
+        }
+        case SHEET_MENU_LANG: {
+            static const char* const kRows[3] = { "English", "French", "Italian" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            for (uint32_t i = 0; i < 3; ++i) {
+                float y = (i * 28.0f + 4.0f) * sy;
+                draw_text_box(c, kRows[i], 1.5f * sx, y, cw - 3.0f * sx, 20.0f * sy, st);
+            }
+            break;
+        }
+        case SHEET_MENU_CTRL_DEF: {
+            static const char* const kRows[4] = { "Default", "Alt1", "Alt2", "Alt3" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            draw_rows(c, kRows, 4, cw, ch, 24.0f, 96.0f, 1.5f * sx, 2.5f, st);
+            break;
+        }
+        case SHEET_MENU_CTRL_LBL: {
+            static const char* const kRows[6] = { "Item Select", "Camera", "Use Item", "Stealth", "Jump", "Strike" };
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            st.shadow_col = 0xB8000000u;
+            st.shadow_x = 1.2f;
+            st.shadow_y = 1.2f;
+            draw_rows(c, kRows, 6, cw, ch, 12.0f, 72.0f, 1.5f * sx, 1.4f, st);
+            break;
+        }
+        case SHEET_MENU_LOADSAVE: {
+            static const char* const kRows[2] = { "LOAD", "SAVE" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            draw_rows(c, kRows, 2, cw, ch, 20.0f, 40.0f, 4.0f * sx, 2.5f, st);
+            break;
+        }
+        case SHEET_MENU_MUSFX: {
+            static const char* const kRows[2] = { "MUSIC", "EFFECTS" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            draw_rows(c, kRows, 2, cw, ch, 20.0f, 40.0f, 2.0f * sx, 2.0f, st);
+            break;
+        }
+        case SHEET_MENU_PLAYMFX: {
+            static const char* const kRows[2] = { "PLAY MUSIC", "PLAY EFFECTS" };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            st.shadow_col = 0xC8000000u;
+            st.shadow_x = 1.8f;
+            st.shadow_y = 1.8f;
+            draw_rows(c, kRows, 2, cw, ch, 16.0f, 32.0f, 4.0f * sx, 1.2f, st);
+            break;
+        }
+        case SHEET_MENU_DIGITS: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFFFFFu;
+            st.shadow_col = 0xC8000000u;
+            st.shadow_x = 1.5f;
+            st.shadow_y = 1.5f;
+            for (int d_i = 0; d_i < 10; ++d_i) {
+                char buf[2] = { (char)('0' + d_i), 0 };
+                draw_text_box(c, buf, (float)(d_i * 14) * sx, 0.5f * sy, 14.0f * sx, 14.5f * sy, st);
+            }
+            break;
+        }
+        case SHEET_MENU_LEVELS: {
+            static const char* const kRows[11] = {
+                "Level 1", "Level 2", "Level 3", "Level 4", "Level 5",
+                "Level 6", "Level 7", "Level 8", "Level 9", "Level 10", "Training"
+            };
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFE8C8E4u;
+            st.outline = 0xE81C1220u;
+            st.outline_px = 1.6f;
+            draw_rows(c, kRows, 11, cw, ch, 16.0f, 176.0f, 2.0f * sx, 1.5f, st);
+            break;
+        }
+        case SHEET_MENU_LAYOUT: {
+            // Exact verified spans in 248x12 MENU_LAYOUT TIM:
+            // Layout A: [1..43], Layout B: [67..109], Layout C: [132..173], SCORE: [192..219], TIME: [228..246]
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFF40D898u;
+            st.outline = 0xF0082014u;
+            st.outline_px = 1.5f;
+            draw_text_box(c, "Layout A",   1.0f * sx, 1.5f * sy, 43.0f * sx, 9.0f * sy, st);
+            draw_text_box(c, "Layout B",  67.0f * sx, 1.5f * sy, 43.0f * sx, 9.0f * sy, st);
+            draw_text_box(c, "Layout C", 132.0f * sx, 1.5f * sy, 42.0f * sx, 9.0f * sy, st);
+            draw_text_box(c, "SCORE",    192.0f * sx, 1.5f * sy, 28.0f * sx, 9.0f * sy, st);
+            draw_text_box(c, "TIME",     228.0f * sx, 1.5f * sy, 19.0f * sx, 9.0f * sy, st);
+            break;
+        }
+        case SHEET_MENU_HDR1: {
+            static const char* const kRows[6] = {
+                "OPTIONS", "RECORD", "DIFFICULTY", "STEREO/MONO", "VOLUME", "MUSIC TEST"
+            };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFF4F4F6u;
+            st.outline = 0xF0121218u;
+            st.outline_px = 3.2f;
+            st.shadow_col = 0xA0000000u;
+            st.shadow_x = 2.0f;
+            st.shadow_y = 2.5f;
+            draw_rows(c, kRows, 6, cw, ch, 24.0f, 144.0f, 4.0f * sx, 2.2f, st);
+            break;
+        }
+        case SHEET_MENU_HDR2: {
+            static const char* const kRows[5] = {
+                "CONTROLLER", "FEEDBACK", "MEMORY CARD", "AUTO SAVE", "LANGUAGE"
+            };
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFF4F4F6u;
+            st.outline = 0xF0121218u;
+            st.outline_px = 3.2f;
+            st.shadow_col = 0xA0000000u;
+            st.shadow_x = 2.0f;
+            st.shadow_y = 2.5f;
+            draw_rows(c, kRows, 5, cw, ch, 24.0f, 120.0f, 4.0f * sx, 2.2f, st);
+            break;
+        }
+        case SHEET_TTL_SEL: {
+            static const char* const kRows[3] = { "START", "TRAINING", "OPTIONS" };
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFFFFF8E4u;
+            st.outline = 0xF53B220Au;
+            st.outline_px = 3.8f;
+            st.shadow_col = 0xB8200D00u;
+            st.shadow_x = 0.0f;
+            st.shadow_y = 3.0f;
+            draw_rows(c, kRows, 3, cw, ch, 32.0f, 96.0f, 4.0f * sx, 3.0f, st);
+            break;
+        }
+        case SHEET_TTL_UNSEL: {
+            static const char* const kRows[3] = { "START", "TRAINING", "OPTIONS" };
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_CENTER;
+            st.fg = 0xFF5C8DC2u;
+            st.outline = 0xF00B1424u;
+            st.outline_px = 3.6f;
+            st.shadow_col = 0x90040812u;
+            st.shadow_x = 0.0f;
+            st.shadow_y = 2.5f;
+            draw_rows(c, kRows, 3, cw, ch, 32.0f, 96.0f, 4.0f * sx, 3.0f, st);
+            break;
+        }
+        case SHEET_TTL_COPY_L:
+        case SHEET_TTL_COPY_R: {
+            // Unified 304px virtual canvas split seamlessly at x=152 (no seam!)
+            static const char* const kLines[4] = {
+                "\xC2\xA9""1998 Sony Music Entertainment (Japan) Inc. Tenchu is a trademark",
+                "of Sony Music Entertainment (Japan) Inc. Published and distributed",
+                "under license by Activision, Inc. Activision is a registered trademark of",
+                "Activision, Inc. All rights reserved."
+            };
+            const float virt_w = 304.0f * sx;
+            TextStyle st;
+            st.font = FONT_SANS;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.outline = 0xD8000000u;
+            st.outline_px = 1.4f;
+            st.x_shift = (sheet_id == SHEET_TTL_COPY_R) ? (int32_t)d.content_w : 0;
+            st.clip_x0 = 0;
+            st.clip_x1 = (int32_t)d.content_w;
+            for (int li = 0; li < 4; ++li) {
+                float y = (9.5f + li * 10.0f) * sy;
+                draw_text_box(c, kLines[li], 2.0f * sx, y, virt_w - 4.0f * sx, 8.8f * sy, st);
+            }
+            break;
+        }
+        case SHEET_MBUTTON: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.outline = 0xEC0A0C12u;
+            st.outline_px = 2.4f;
+            draw_badge_scaled(c, 0u /*A*/,  3.5f * sx,  0.8f * sy, 14.5f * sx, 14.5f * sy);
+            draw_text_box(c, "Yes",        19.5f * sx,  1.0f * sy, 29.0f * sx, 14.0f * sy, st);
+            draw_badge_scaled(c, 3u /*Y*/, 52.5f * sx,  0.8f * sy, 14.5f * sx, 14.5f * sy);
+            draw_text_box(c, "No",         68.5f * sx,  1.0f * sy, 24.0f * sx, 14.0f * sy, st);
+            draw_badge_scaled(c, 0u /*A*/, 19.5f * sx, 16.8f * sy, 14.5f * sx, 14.5f * sy);
+            draw_text_box(c, "Okay",       36.0f * sx, 17.0f * sy, 40.0f * sx, 14.0f * sy, st);
+            break;
+        }
+        case SHEET_XTOSEL: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFFFFFFFFu;
+            st.outline = 0xEC0A0C12u;
+            st.outline_px = 2.2f;
+            draw_badge_scaled(c, 0u /*A*/,  0.0f * sx, 1.0f * sy, 14.0f * sx, 14.0f * sy);
+            draw_text_box(c, "to Select",  15.0f * sx, 1.0f * sy, 48.0f * sx, 14.0f * sy, st);
+            break;
+        }
+        case SHEET_GOVER_PROMPT: {
+            TextStyle st;
+            st.font = FONT_SERIF;
+            st.align = ALIGN_LEFT;
+            st.fg = 0xFF7AE838u;
+            st.outline = 0xF00A1408u;
+            st.outline_px = 2.2f;
+            draw_badge_scaled(c, 4u /*START*/,  8.0f * sx, 2.0f * sy, 21.0f * sx, 16.0f * sy);
+            draw_text_box(c, "Quit",           31.0f * sx, 2.0f * sy, 42.0f * sx, 16.0f * sy, st);
+            draw_badge_scaled(c, 0u /*A*/,     85.0f * sx, 2.0f * sy, 16.0f * sx, 16.0f * sy);
+            draw_text_box(c, "Re-try",        103.5f * sx, 2.0f * sy, 52.0f * sx, 16.0f * sy, st);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+} // namespace psx_hd_ui

@@ -1,0 +1,61 @@
+# Tenchu: Stealth Assassins — recompilação estática (PC e Xbox 360 RGH)
+
+Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um executável nativo para Windows ou um `.xex` para Xbox 360 RGH.
+
+**Este repositório não contém nada do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco.
+
+## O que tem
+
+- Renderização em 720p no Xbox 360, com vértices precisos (PGXP) e depth buffer
+- Distância de visão estendida, com neblina
+- Ícones de botões do Xbox no lugar dos do PlayStation (opcional)
+- Memory card em `.mcr`, salvo no armazenamento do console
+- Menu de debug (opcional): imortal, matar com 1 golpe, liberar todos os itens
+
+É um projeto em andamento, testado principalmente na Missão 1 e no emulador Xenia Canary.
+
+## Requisitos
+
+| Para | Instale |
+|---|---|
+| Qualquer alvo | [Python 3](https://www.python.org/) e o seu disco em `.bin/.cue` |
+| PC | [CMake](https://cmake.org/) e [MinGW-w64](https://www.mingw-w64.org/) (Ninja recomendado) |
+| Xbox 360 | [Docker Desktop](https://www.docker.com/) |
+
+## Compilar
+
+Dê dois cliques em `compilar.bat`, aponte a **pasta do jogo** e a **pasta de saída**, escolha o alvo e clique em *Compilar*.
+
+Ou pela linha de comando:
+
+```powershell
+python tools/build.py --game "D:\meu-tenchu" --out "D:\saida" --target pc
+```
+
+`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
+
+A primeira compilação para Xbox 360 cria a imagem Docker com o compilador, e isso demora bastante. As seguintes são rápidas.
+
+## Jogar
+
+- **PC:** `saida\pc\jogar.bat`. O `.bat` aponta para o seu disco, então não mova o arquivo `.bin`.
+- **Xbox 360 / Xenia:** copie a pasta `saida\xbox360` (contém o `.xex` e o `tenchu.bin`) e execute `tenchu360.xex`.
+
+Menu de debug: segure **LB + RB + Back** (no PC, **Q + E + Espaço**).
+
+## Organização
+
+| Pasta | Conteúdo |
+|---|---|
+| `runtime/` | Runtime do PS1 (CPU, GPU, GTE, SPU, CD-ROM, BIOS) e plataformas PC e Xbox 360 |
+| `tools/` | Recompilador MIPS → C++, extração do disco e assistente de compilação |
+| `tests/` | Testes unitários (`test_runtime` e `test_runtime_be`) |
+| `docker/` | Ambiente do compilador Xbox 360, baseado no [xsdk](https://github.com/xenosworks/xsdk) |
+
+## Aviso legal
+
+Projeto de fãs, sem fins comerciais e sem vínculo com os detentores da marca. *Tenchu* é marca e obra de seus respectivos donos; Xbox é marca da Microsoft e PlayStation, da Sony. Use apenas cópias que você possui legalmente. Material de terceiros está listado em [NOTICE](NOTICE).
+
+## Licença
+
+O código deste projeto está sob a licença [MIT](LICENSE). Ela não cobre o jogo nem materiais de terceiros.

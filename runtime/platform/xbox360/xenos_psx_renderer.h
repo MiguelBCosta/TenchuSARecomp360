@@ -1,0 +1,111 @@
+#pragma once
+
+#include <cstdint>
+
+struct PsxGpu;
+
+#if defined(__XSDK__) || defined(TARGET_XBOX360)
+#include <xsdk/gpu.h>
+#include <xsdk/shader.h>
+#include <xsdk/texture.h>
+#include "gpu/psx_hd_ui.h"
+
+struct PsxXenosStats {
+    uint32_t prims = 0;
+    uint32_t batches = 0;
+    uint32_t tex_hits = 0;
+    uint32_t tex_uploads = 0;
+    uint32_t hd_prims = 0;
+    uint32_t hd_badges = 0;
+    uint32_t pgxp_prims = 0;
+    bool used_fallback = false;
+    uint8_t fallback_reason = 0; // 0=none, 1=24bit, 2=empty, 3=direct_vram
+};
+
+class XenosPsxRenderer {
+public:
+    static constexpr uint32_t kTexCacheSlots = 512;
+    static constexpr uint32_t kTexHashBuckets = 1024;
+    static constexpr uint32_t kTexSize = 256;
+    static constexpr uint32_t kFallbackW = 640;
+    static constexpr uint32_t kFallbackH = 480;
+    static constexpr uint32_t kRingBlocks = 4;
+    static constexpr uint32_t kBlockBytes = 4u * 1024u * 1024u; // 4 MB/block: full-map draw distance + 3D items
+
+    bool init(uint32_t disp_w, uint32_t disp_h);
+    void shutdown();
+    bool is_ready() const { return ready_; }
+
+    // Renders the active PS1 frame into Xenos EDRAM and resolves into resolve_addr (tiled BGRA/ARGB 720p).
+    void render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t frame_idx, PsxXenosStats* out_stats = nullptr);
+
+private:
+    struct TexEntry {
+        bool allocated = false;
+        bool valid = false;
+        bool has_stp0 = false;
+        bool has_stp1 = false;
+        uint16_t tpage_key = 0;
+        uint16_t clut = 0;
+        uint32_t tex_window = 0;
+        uint32_t page_gen_snap[4] = {};
+        uint32_t clut_gen_snap = 0;
+        uint32_t last_used = 0;
+        uint32_t last_frame_used = 0;
+        uint32_t last_fence = 0;
+        XsdkTexture tex = {};
+    };
+
+    struct HdTexSlot {
+        bool ready = false;
+        XsdkTexture tex = {};
+    };
+
+    int32_t get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, uint16_t clut, uint32_t tex_window,
+                              PsxXenosStats& stats);
+    void rebuild_tex_hash();
+    bool ensure_hd_sheet(uint32_t sheet_id);
+    void draw_black_clear();
+    void draw_fallback_quad(const PsxGpu& gpu, uint32_t slot_idx);
+
+    bool ready_ = false;
+    uint32_t disp_w_ = 1280;
+    uint32_t disp_h_ = 720;
+    uint32_t use_counter_ = 1;
+    uint32_t render_gen_ = 0;
+
+    XsdkShader untex_vs_ = {};
+    XsdkShader untex_ps_ = {};
+    XsdkShader tex_vs_ = {};
+    XsdkShader tex_ps_ = {};
+
+    XsdkRasterState raster_none_ = {};
+    XsdkDepthStencilState ds_off_ = {};
+    XsdkDepthStencilState ds_test_write_ = {};
+    XsdkDepthStencilState ds_test_only_ = {};
+    XsdkBlendState blend_opaque_ = {};
+    XsdkBlendState blend_stp_[4] = {};
+    XsdkBlendState blend_hd_alpha_ = {};
+    XsdkBlendState blend_hd_add_ = {};
+    XsdkBlendState blend_hd_sub_ = {};
+    XsdkSamplerState sampler_point_ = {};
+    XsdkSamplerState sampler_linear_ = {};
+
+    volatile uint32_t* vring_ = nullptr;
+    uint32_t vring_addr_ = 0;
+    uint32_t block_fence_[kRingBlocks] = {};
+
+    volatile uint32_t* idx_buf_ = nullptr;
+    uint32_t idx_buf_addr_ = 0;
+
+    XsdkTexture fallback_tex_[2] = {};
+    uint32_t fallback_fence_[2] = {};
+    bool fallback_ready_[2] = { false, false };
+
+    TexEntry tex_cache_[kTexCacheSlots] = {};
+    int16_t tex_hash_[kTexHashBuckets] = {};
+    HdTexSlot hd_sheets_[psx_hd_ui::kSheetCount] = {};
+    XsdkTexture hd_badges_tex_ = {};
+    bool hd_badges_ready_ = false;
+};
+#endif

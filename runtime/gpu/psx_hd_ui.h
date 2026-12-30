@@ -1,0 +1,78 @@
+#pragma once
+
+#include <cstdint>
+#include "gpu/psx_hw_cmd.h"
+
+struct PsxGpu;
+
+#ifndef ENABLE_HD_UI_TEXTURES
+#define ENABLE_HD_UI_TEXTURES 1
+#endif
+
+namespace psx_hd_ui {
+
+enum SheetId : uint32_t {
+    SHEET_FONT322 = 0,
+    SHEET_MENU_OPTS,
+    SHEET_MENU_SELEXIT,
+    SHEET_MENU_OKCANC,
+    SHEET_MENU_NORM_OFF,
+    SHEET_MENU_LANG,
+    SHEET_MENU_CTRL_DEF,
+    SHEET_MENU_CTRL_LBL,
+    SHEET_MENU_LOADSAVE,
+    SHEET_MENU_MUSFX,
+    SHEET_MENU_PLAYMFX,
+    SHEET_MENU_DIGITS,
+    SHEET_MENU_LEVELS,
+    SHEET_MENU_LAYOUT,
+    SHEET_MENU_HDR1,
+    SHEET_MENU_HDR2,
+    SHEET_TTL_SEL,
+    SHEET_TTL_UNSEL,
+    SHEET_TTL_COPY_L,
+    SHEET_TTL_COPY_R,
+    SHEET_MBUTTON,
+    SHEET_XTOSEL,
+    SHEET_GOVER_PROMPT,
+    kSheetCount
+};
+
+enum HdSheetFlags : uint32_t {
+    HD_FLAG_NONE         = 0u,
+    HD_FLAG_FORCE_OPAQUE = 1u << 0, // PS1 CLUT has stp=0: always blend opaque with SRC_ALPHA
+    HD_FLAG_CLUT_TINT    = 1u << 1, // Grayscale mask: tint by brightest non-zero entry of active CLUT
+};
+
+struct HdUiSheetDef {
+    uint32_t id;
+    const char* name;
+    uint16_t ix, iy, iw, ih; // exact PS1 VRAM TIM halfword rect
+    uint16_t tpage_key;      // tpage & 0x19F
+    uint16_t u0, v0;         // top-left UV inside tpage
+    uint16_t pw, ph;         // pixel width/height inside tpage
+    uint16_t req_clut_y;     // 0xFFFF = match any CLUT y
+    uint16_t hd_w, hd_h;     // synthesized Xenos texture dimensions (power-of-two)
+    uint16_t content_w, content_h; // active content region inside hd_w x hd_h
+    uint32_t flags;
+};
+
+const HdUiSheetDef& get_sheet_def(uint32_t sheet_id);
+
+// Track exact GP0(0xA0) VRAM uploads and invalidations for all HD UI sheets.
+void on_vram_upload(PsxGpu& gpu, uint32_t xfer_x, uint32_t xfer_y, uint32_t xfer_w, uint32_t xfer_h);
+void on_vram_copy(PsxGpu& gpu, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+
+// Return SheetId (0..kSheetCount-1) if primitive matches an active HD UI sheet, or -1 otherwise.
+int32_t match_prim(uint64_t active_mask, const PsxHwPrim& pr);
+
+// Synthesize an HD UI sheet into out_argb (must hold at least def.hd_w * def.hd_h uint32_t ARGB pixels).
+void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb);
+
+// Synthesize the 256x64 glossy Xbox 360 jewel badge atlas (5 badges packed horizontally at x = icon * 48).
+void synthesize_badges_atlas(uint32_t* out_argb);
+
+// Sample the brightest non-zero RGB entry from a 16-color PS1 CLUT (returns 1,1,1 if none).
+void sample_clut_tint(const PsxGpu& gpu, uint16_t clut, float& out_r, float& out_g, float& out_b);
+
+} // namespace psx_hd_ui

@@ -1,0 +1,47 @@
+# Build outputs
+/build/
+/build-*/
+/out/
+/dist/
+*.xex
+*.elf
+*.exe
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.ilk
+
+# Game data: never commit disc dumps, saves or anything derived from them
+*.bin
+*.cue
+*.iso
+*.img
+*.mcr
+/Tenchu - Stealth Assassins*/
+/extracted/
+/generated/
+
+# 3D item mod assets (models and textures are not distributed)
+/tools/art/
+/tools/blender_items.py
+/runtime/mods/items_3d_data.inc
+*.blend
+*.blend1
+*.png
+
+# Private project notes and local tool settings
+/docs/
+/.claude/
+
+# Portable emulator installs & caches
+/tools/xenia/
+
+# Python caches & scratch files
+__pycache__/
+*.pyc
+*.pyo
+/.venv/
+*.log
+*.ppm
