@@ -1069,6 +1069,42 @@ int main() {
         CHECK(err_new * 9.0 < err_linear, "XA resampler: at least 3x less error than linear");
     }
 
+    // Native XA stream: one sector per 1/150 s, only the selected channel, yields to the drive.
+    {
+        std::FILE* f = std::fopen("test_xa.tmp", "wb");
+        for (int i = 0; i < 4; ++i) {
+            uint8_t sec[2352] = {};
+            const uint8_t sub[4] = { 1, (uint8_t)(i & 1), 0x64, 0x01 }; // file, channel, XA audio, stereo 37.8 kHz
+            std::memcpy(sec + 16, sub, 4);
+            std::fwrite(sec, 1, sizeof(sec), f);
+        }
+        std::fclose(f);
+        f = std::fopen("test_xa.toc", "wb");
+        std::fputs("TENCHU-DISC 1 100\n20 4 R 0 test_xa.tmp\n", f);
+        std::fclose(f);
+        {
+            static PsxContext c;
+            static PsxCdrom disc;
+            static PsxSpu spu;
+            spu.reset();
+            c.cdrom = &disc;
+            CHECK(disc.open_disc("test_xa.toc"), "XA stream: test disc opens");
+            spu.set_stream_channel(1);
+            spu.start_stream(20);
+            spu.advance_stream(c, PsxSpu::kCyclesPerSector - 1);
+            CHECK(spu.stream_position() == 20u && spu.xa_wr == 0u, "XA stream: nothing before the first period");
+            spu.advance_stream(c, 1 + 3 * PsxSpu::kCyclesPerSector);
+            CHECK(spu.stream_position() == 24u && spu.xa_wr == 2u * 2352u, "XA stream: only the chosen channel plays");
+            disc.reading = true;
+            spu.advance_stream(c, PsxSpu::kCyclesPerSector);
+            CHECK(!spu.stream_active(), "XA stream: stops when the drive is used");
+            disc.reading = false;
+            disc.close_bin();
+        }
+        std::remove("test_xa.tmp");
+        std::remove("test_xa.toc");
+    }
+
     if (g_failures == 0) {
         std::printf("ALL UNIT TESTS PASSED.\n");
         return 0;

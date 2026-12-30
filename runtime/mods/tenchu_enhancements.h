@@ -10,3 +10,7 @@ bool tenchu_main_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_slus_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_menu_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_native_loader_hook(PsxContext& ctx, uint32_t addr); // native_loader.cpp
+// native_xa.cpp
+bool tenchu_xa_slus_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_xa_menu_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_xa_main_hook(PsxContext& ctx, uint32_t addr);

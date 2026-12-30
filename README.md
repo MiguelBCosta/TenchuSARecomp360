@@ -17,6 +17,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 - Memory card em `.mcr`, salvo no armazenamento do console
 - Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
 - Carregamento direto dos arquivos, sem a espera do drive de CD (`--original-cd` volta ao antigo)
+- Músicas e vozes (XA) tocadas direto dos arquivos, sem passar pelo drive emulado
 - Reamostragem de áudio de melhor qualidade em efeitos, música e vídeos (`--linear-audio` volta à antiga)
 - Menu de debug (opcional): imortal, matar com 1 golpe, liberar todos os itens
 

@@ -17,6 +17,7 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 - Memory card as `.mcr`, saved to the console's storage
 - Plays from the extracted files (a `disc` folder): no `.bin` needed to run
 - Files load directly, without waiting for the CD drive (`--original-cd` restores the old way)
+- Music and voices (XA) play straight from the files, bypassing the emulated drive
 - Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)
 - Debug menu (optional): invincibility, one-hit kills, unlock all items
 

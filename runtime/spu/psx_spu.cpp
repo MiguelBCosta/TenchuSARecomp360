@@ -1,4 +1,5 @@
 #include "spu/psx_spu.h"
+#include "cdrom/psx_cdrom.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
 #include "platform/pal.h"
@@ -90,6 +91,7 @@ void PsxSpu::reset() {
     xa_prev_r[0] = xa_prev_r[1] = 0;
     xa_rd = 0;
     xa_wr = 0;
+    streaming = false;
     mix_buf.clear();
     mix_cycle_accum = 0;
 }
@@ -565,7 +567,29 @@ void PsxSpu::mix_samples(PsxContext& ctx, uint32_t num_frames) {
     }
 }
 
+void PsxSpu::advance_stream(PsxContext& ctx, uint32_t cpu_cycles) {
+    if (!ctx.cdrom || ctx.cdrom->reading) { // a real drive read takes over, as it would on the console
+        streaming = false;
+        return;
+    }
+    stream_accum += (int32_t)cpu_cycles;
+    while (stream_accum >= kCyclesPerSector) {
+        stream_accum -= kCyclesPerSector;
+        uint8_t sector[2352];
+        if (!ctx.cdrom->read_raw_sector(stream_lba, sector)) {
+            streaming = false;
+            return;
+        }
+        ++stream_lba;
+        const uint8_t* sub = sector + 16; // file, channel, submode, coding
+        if ((sub[2] & 0x44u) == 0x44u && sub[0] == 1u && sub[1] == stream_channel) {
+            push_xa_sector(sub, sector + 24);
+        }
+    }
+}
+
 void PsxSpu::tick(PsxContext& ctx, uint32_t cpu_cycles) {
+    if (streaming) advance_stream(ctx, cpu_cycles);
     // 33.8688 MHz / 44.1 kHz = 768 cycles per sample
     mix_cycle_accum += (int32_t)cpu_cycles;
     if (mix_cycle_accum >= 768 * 128) {

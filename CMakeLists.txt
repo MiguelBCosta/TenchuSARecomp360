@@ -125,6 +125,7 @@ add_library(tenchu_recomp_mods STATIC
     ${GENERATED_SOURCES}
     runtime/mods/tenchu_enhancements.cpp
     runtime/mods/native_loader.cpp
+    runtime/mods/native_xa.cpp
 )
 target_link_libraries(tenchu_recomp_mods PUBLIC psx_runtime)
 target_compile_options(tenchu_recomp_mods PRIVATE ${PSX_MOD_OPT_FLAG} -Wno-unused-label -Wno-unused-variable -Wno-parentheses)

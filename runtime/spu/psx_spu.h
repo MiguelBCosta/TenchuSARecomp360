@@ -67,6 +67,19 @@ struct PsxSpu {
     static constexpr int kTaps = 16, kPhases = 7;
     int16_t xa_history[kTaps * 2] = {}; // last input frames of the previous sector
 
+    // Native XA streaming (mods/native_xa.cpp): one disc sector per 1/150 s, as the drive did.
+    static constexpr int32_t kCyclesPerSector = 225792;
+    bool streaming = false;
+    uint8_t stream_channel = 0;
+    uint32_t stream_lba = 0;
+    int32_t stream_accum = 0;
+    void set_stream_channel(uint8_t channel) { stream_channel = channel; }
+    void start_stream(uint32_t lba) { streaming = true; stream_lba = lba; stream_accum = 0; }
+    void stop_stream() { streaming = false; }
+    bool stream_active() const { return streaming; }
+    uint32_t stream_position() const { return stream_lba; }
+    void advance_stream(PsxContext& ctx, uint32_t cpu_cycles);
+
     // Mixing buffer
     std::vector<int16_t> mix_buf;
     int32_t mix_cycle_accum = 0;

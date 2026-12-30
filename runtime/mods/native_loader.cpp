@@ -24,6 +24,10 @@ static bool native_load(PsxContext& ctx) {
     return true;
 }
 
-bool tenchu_slus_hook(PsxContext& ctx, uint32_t addr) { return addr == 0x80019838u && native_load(ctx); }
-bool tenchu_menu_hook(PsxContext& ctx, uint32_t addr) { return addr == 0x8002574Cu && native_load(ctx); }
+bool tenchu_slus_hook(PsxContext& ctx, uint32_t addr) {
+    return addr == 0x80019838u ? native_load(ctx) : tenchu_xa_slus_hook(ctx, addr);
+}
+bool tenchu_menu_hook(PsxContext& ctx, uint32_t addr) {
+    return addr == 0x8002574Cu ? native_load(ctx) : tenchu_xa_menu_hook(ctx, addr);
+}
 bool tenchu_native_loader_hook(PsxContext& ctx, uint32_t addr) { return addr == 0x8005D6F4u && native_load(ctx); }
