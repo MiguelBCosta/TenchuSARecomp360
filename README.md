@@ -20,7 +20,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 |---|---|
 | Qualquer alvo | [Python 3](https://www.python.org/) e o seu disco em `.bin/.cue` |
 | PC | [CMake](https://cmake.org/) e [MinGW-w64](https://www.mingw-w64.org/) (Ninja recomendado) |
-| Xbox 360 | [Docker Desktop](https://www.docker.com/) |
+| Xbox 360 | [Docker Desktop](https://www.docker.com/) **ou** [WSL](https://learn.microsoft.com/windows/wsl/install) com Debian 13 (`wsl --install -d Debian`) |
 
 ## Compilar
 
@@ -32,9 +32,11 @@ Ou pela linha de comando:
 python tools/build.py --game "D:\meu-tenchu" --out "D:\saida" --target pc
 ```
 
-`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
+`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
 
-A primeira compilação para Xbox 360 cria a imagem Docker com o compilador, e isso demora bastante. As seguintes são rápidas.
+A primeira compilação para Xbox 360 monta o compilador, e isso demora bastante. As seguintes são rápidas. Em `auto`, o assistente usa o que já estiver pronto.
+
+No WSL, abra a distro uma vez antes, para criar o usuário. O assistente instala como root os pacotes que faltarem (`build-essential`, `cmake`, `ninja-build` e outros) e guarda o compilador em `~/xsdk-gcc`, dentro da distro.
 
 ## Jogar
 

@@ -12,6 +12,7 @@ import argparse
 import os
 import pathlib
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,9 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCKER_IMAGE = "tenchu-xsdk"
 TARGETS = ("pc", "xbox360")
+BACKENDS = ("auto", "docker", "wsl")
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+WSL_HELP = "Instale uma distro no PowerShell com:  wsl --install -d Debian  (e abra-a uma vez)."
 
 
 class BuildError(Exception):
@@ -57,7 +61,66 @@ def need(tool, env, hint):
         raise BuildError("'%s' não encontrado. %s" % (tool, hint))
 
 
-def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print):
+def quiet(cmd, env):
+    """Run a probe command; returns None if the program does not exist."""
+    try:
+        return subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              creationflags=NO_WINDOW)
+    except OSError:
+        return None
+
+
+def wsl_distro(env):
+    """Default WSL distribution that is not one of Docker's internal ones, or None."""
+    res = quiet(["wsl.exe", "-l", "-q"], dict(env, WSL_UTF8="1"))
+    if not res or res.returncode != 0:
+        return None
+    names = [line.strip().replace("\0", "") for line in res.stdout.splitlines()]
+    names = [n for n in names if n and not n.startswith("docker-desktop")]
+    preferred = [n for n in names if n.lower().startswith(("debian", "ubuntu"))]
+    return (preferred or names or [None])[0]
+
+
+def pick_backend(backend, env):
+    """Returns ("docker", None) or ("wsl", distro), or explains what is missing."""
+    docker_up = bool(shutil.which("docker", path=env["PATH"])) and \
+        getattr(quiet(["docker", "info"], env), "returncode", 1) == 0
+    distro = wsl_distro(env)
+    if backend == "docker":
+        if not docker_up:
+            raise BuildError("O Docker não está instalado ou não está em execução.")
+        return "docker", None
+    if backend == "wsl":
+        if not distro:
+            raise BuildError("Nenhuma distro do WSL encontrada. " + WSL_HELP)
+        return "wsl", distro
+    # auto: reuse whatever is already set up, then fall back to what is available
+    if docker_up and quiet(["docker", "image", "inspect", DOCKER_IMAGE], env).returncode == 0:
+        return "docker", None
+    if distro:
+        return "wsl", distro
+    if docker_up:
+        return "docker", None
+    raise BuildError("Para o Xbox 360 é preciso o Docker Desktop em execução ou o WSL. " + WSL_HELP)
+
+
+def build_wsl(distro, flags, log, env):
+    pinned = re.search(r"XSDK_REV=([0-9a-f]{40})", (ROOT / "docker" / "Dockerfile.xsdk").read_text("utf-8"))
+    if not pinned:
+        raise BuildError("Versão do xsdk não encontrada em docker/Dockerfile.xsdk")
+    env = dict(env, WSL_UTF8="1")
+    base = ["wsl.exe", "-d", distro, "--cd", ROOT]
+    script = ["--exec", "bash", "tools/wsl_build.sh"]
+    if subprocess.run([str(c) for c in base + script + ["needs-deps"]], env=env, creationflags=NO_WINDOW).returncode == 0:
+        log("== Instalando pacotes na distro %s (como root, só na primeira vez)" % distro)
+        run(base + ["-u", "root"] + script + ["deps"], log, env)
+    log("== Preparando o compilador no WSL (a primeira vez demora bastante)")
+    run(base + script + ["toolchain", pinned.group(1)], log, env)
+    log("== Compilando o .xex no WSL")
+    run(base + script + ["build"] + flags, log, env)
+
+
+def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print, backend="auto"):
     env = dict(os.environ)
     if mingw:
         env["PATH"] = str(pathlib.Path(mingw)) + os.pathsep + env["PATH"]
@@ -73,10 +136,8 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         need("cmake", env, "Instale o CMake.")
         need("g++", env, "Instale o MinGW-w64 ou aponte a pasta 'bin' dele.")
     if "xbox360" in targets:
-        need("docker", env, "Instale o Docker Desktop.")
-        if subprocess.run(["docker", "info"], env=env, capture_output=True,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode != 0:
-            raise BuildError("O Docker não está em execução. Abra o Docker Desktop e tente de novo.")
+        backend, distro = pick_backend(backend, env)
+        log("Compilador do Xbox 360: %s" % ("Docker" if backend == "docker" else "WSL (%s)" % distro))
     out.mkdir(parents=True, exist_ok=True)
 
     log("== Extraindo e recompilando o jogo: %s" % disc.name)
@@ -103,7 +164,7 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
                                         encoding="utf-8", newline="")
         log("PC pronto: %s" % (dest / "jogar.bat"))
 
-    if "xbox360" in targets:
+    if "xbox360" in targets and backend == "docker":
         if subprocess.run(["docker", "image", "inspect", DOCKER_IMAGE], env=env, capture_output=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode != 0:
             log("== Criando a imagem do compilador Xbox 360 (só na primeira vez; pode levar muito tempo)")
@@ -116,6 +177,10 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
                  " && cmake --build /work/build-x360")
         run(["docker", "run", "--rm", "-v", "%s:/work" % ROOT.as_posix(), DOCKER_IMAGE, "bash", "-c", inner],
             log, env)
+    if "xbox360" in targets and backend == "wsl":
+        build_wsl(distro, flags, log, env)
+
+    if "xbox360" in targets:
         dest = out / "xbox360"
         dest.mkdir(exist_ok=True)
         shutil.copy2(ROOT / "build-x360" / "tenchu360.xex", dest / "tenchu360.xex")
@@ -140,6 +205,7 @@ def gui():
     game, out, mingw = tk.StringVar(), tk.StringVar(), tk.StringVar()
     pc, x360 = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
     buttons, debug = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+    compiler = tk.StringVar(value="auto")
 
     def folder_row(row, label, var):
         tk.Label(win, text=label, anchor="w").grid(row=row, column=0, sticky="w", padx=8, pady=4)
@@ -161,6 +227,8 @@ def gui():
     for text, var in (("PC (Windows)", pc), ("Xbox 360 (.xex)", x360), ("Botões do Xbox nas telas", buttons),
                       ("Menu de debug", debug)):
         tk.Checkbutton(opts, text=text, variable=var).pack(side="left", padx=(0, 14))
+    tk.Label(opts, text="Compilador 360:").pack(side="left")
+    tk.OptionMenu(opts, compiler, *BACKENDS).pack(side="left")
 
     log_box = scrolledtext.ScrolledText(win, state="disabled", font=("Consolas", 9))
     log_box.grid(row=5, column=0, columnspan=3, sticky="nsew", padx=8, pady=8)
@@ -176,7 +244,7 @@ def gui():
 
     def work(args):
         try:
-            build(*args, log=lines.put)
+            build(*args[:-1], log=lines.put, backend=args[-1])
         except (BuildError, OSError) as err:
             lines.put("ERRO: %s" % err)
         finally:
@@ -185,7 +253,7 @@ def gui():
     def on_start():
         start.configure(state="disabled")
         targets = [t for t, v in zip(TARGETS, (pc, x360)) if v.get()]
-        args = (game.get(), out.get(), targets, buttons.get(), debug.get(), mingw.get() or None)
+        args = (game.get(), out.get(), targets, buttons.get(), debug.get(), mingw.get() or None, compiler.get())
         threading.Thread(target=work, args=(args,), daemon=True).start()
 
     start = tk.Button(win, text="Compilar", command=on_start, width=18)
@@ -200,6 +268,7 @@ def main():
     ap.add_argument("--out", help="pasta de saída")
     ap.add_argument("--target", choices=("pc", "xbox360", "both"), default="pc")
     ap.add_argument("--mingw", help="pasta bin do MinGW-w64, se não estiver no PATH")
+    ap.add_argument("--compiler", choices=BACKENDS, default="auto", help="compilador do Xbox 360")
     ap.add_argument("--no-xbox-buttons", action="store_true", help="mantém os botões do PlayStation")
     ap.add_argument("--no-debug-menu", action="store_true", help="remove o menu de debug")
     args = ap.parse_args()
@@ -211,7 +280,7 @@ def main():
     targets = list(TARGETS) if args.target == "both" else [args.target]
     try:
         build(args.game, args.out, targets, not args.no_xbox_buttons, not args.no_debug_menu, args.mingw,
-              log=lambda line: print(line, flush=True))
+              log=lambda line: print(line, flush=True), backend=args.compiler)
     except (BuildError, OSError) as err:
         print("ERRO: %s" % err, file=sys.stderr)
         return 1
