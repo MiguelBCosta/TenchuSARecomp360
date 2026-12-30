@@ -1011,6 +1011,33 @@ int main() {
         CHECK(!psx_hw_is_flat_sprite(p), "3D triangle is not a flat sprite");
     }
 
+    // Extracted-folder disc: plain data is wrapped into sectors, raw files pass through.
+    {
+        std::FILE* f = std::fopen("test_disc_data.tmp", "wb");
+        for (int i = 0; i < 2100; ++i) std::fputc(i & 0xFF, f);
+        std::fclose(f);
+        f = std::fopen("test_disc_raw.tmp", "wb");
+        for (int i = 0; i < 2352; ++i) std::fputc(0x5A, f);
+        std::fclose(f);
+        f = std::fopen("test_disc.toc", "wb");
+        std::fputs("TENCHU-DISC 1 100\n20 2 D 0 test_disc_data.tmp\n30 1 R 0 test_disc_raw.tmp\n", f);
+        std::fclose(f);
+        {
+            static PsxCdrom disc;
+            uint8_t sec[2352];
+            CHECK(disc.open_disc("test_disc.toc") && disc.total_sectors == 100u, "Folder disc opens");
+            CHECK(disc.read_raw_sector(21, sec) && sec[24] == (2048 & 0xFF) && sec[24 + 51] == (2099 & 0xFF) &&
+                  sec[24 + 52] == 0 && sec[18] == 0x89, "Folder disc: last data sector is padded and flagged");
+            CHECK(disc.read_raw_sector(30, sec) && sec[0] == 0x5A && sec[2351] == 0x5A, "Folder disc: raw sector");
+            CHECK(disc.read_raw_sector(50, sec) && sec[24] == 0 && !disc.read_raw_sector(100, sec),
+                  "Folder disc: blank gap and end of disc");
+            disc.close_bin();
+        }
+        std::remove("test_disc_data.tmp");
+        std::remove("test_disc_raw.tmp");
+        std::remove("test_disc.toc");
+    }
+
     if (g_failures == 0) {
         std::printf("ALL UNIT TESTS PASSED.\n");
         return 0;

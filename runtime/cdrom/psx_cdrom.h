@@ -13,8 +13,19 @@ struct PsxIsoFile {
     uint32_t size = 0;
 };
 
+// One run of sectors in an extracted game folder (see tools/extract_folder.py).
+struct PsxDiscExtent {
+    uint32_t lba = 0, sectors = 0;
+    uint32_t first = 0;   // first sector inside the file
+    char kind = 'D';      // 'D' plain 2048-byte data; 'R'/'S' whole 2352-byte sectors
+    std::string path;
+    FILE* file = nullptr; // opened on first use
+};
+
 struct PsxCdrom {
     FILE* bin_file = nullptr;
+    std::vector<PsxDiscExtent> extents; // non-empty when playing from a folder
+    uint32_t ext_hint = 0;
     uint32_t total_sectors = 0;
     std::vector<PsxIsoFile> iso_files;
 
@@ -60,7 +71,10 @@ struct PsxCdrom {
 
     uint64_t sectors_read = 0;
 
+    // Accepts a .bin image, an extracted folder, or that folder's disc.toc.
+    bool open_disc(const std::string& path);
     bool open_bin(const std::string& path);
+    bool open_folder(const std::string& toc_path);
     void close_bin();
     void reset();
     bool find_iso_file(const std::string& raw_path, uint32_t& out_lba, uint32_t& out_size) const;
@@ -73,6 +87,7 @@ struct PsxCdrom {
     void dma_read(PsxContext& ctx, uint32_t madr, uint32_t bcr, uint32_t chcr);
 
 private:
+    bool read_folder_sector(uint32_t lba, uint8_t out_sector[2352]);
     void parse_iso9660();
     void parse_iso_dir(uint32_t lba, uint32_t size, const std::string& prefix);
     void exec_command(PsxContext& ctx, uint8_t cmd);

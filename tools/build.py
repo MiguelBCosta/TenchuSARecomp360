@@ -120,6 +120,12 @@ def build_wsl(distro, flags, log, env):
     run(base + script + ["build"] + flags, log, env)
 
 
+def extract_game(disc, dest, log, env):
+    """Unpack the disc into a folder, so the .bin is not needed to play."""
+    log("== Extraindo os arquivos do jogo para %s" % dest)
+    run([sys.executable, "-u", ROOT / "tools" / "extract_folder.py", disc, dest, "--verify"], log, env)
+
+
 def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print, backend="auto"):
     env = dict(os.environ)
     if mingw:
@@ -159,8 +165,8 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         dest = out / "pc"
         dest.mkdir(exist_ok=True)
         shutil.copy2(ROOT / "build" / "tenchu_pc.exe", dest / "tenchu_pc.exe")
-        (dest / "jogar.bat").write_text('@echo off\r\ncd /d "%~dp0"\r\ntenchu_pc.exe --disc "' +
-                                        str(disc).replace("%", "%%") + '"\r\npause\r\n',
+        extract_game(disc, dest / "disc", log, env)
+        (dest / "jogar.bat").write_text('@echo off\r\ncd /d "%~dp0"\r\ntenchu_pc.exe --disc disc\r\npause\r\n',
                                         encoding="utf-8", newline="")
         log("PC pronto: %s" % (dest / "jogar.bat"))
 
@@ -184,9 +190,7 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         dest = out / "xbox360"
         dest.mkdir(exist_ok=True)
         shutil.copy2(ROOT / "build-x360" / "tenchu360.xex", dest / "tenchu360.xex")
-        log("Copiando o seu disco para a pasta do Xbox (tenchu.bin)")
-        if (dest / "tenchu.bin").resolve() != disc:
-            shutil.copy2(disc, dest / "tenchu.bin")
+        extract_game(disc, dest / "disc", log, env)
         log("Xbox 360 pronto: copie a pasta %s para o console" % dest)
 
     log("== Concluído.")

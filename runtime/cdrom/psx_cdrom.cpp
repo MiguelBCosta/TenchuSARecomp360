@@ -55,7 +55,109 @@ bool PsxCdrom::open_bin(const std::string& path) {
     return true;
 }
 
+bool PsxCdrom::open_disc(const std::string& path) {
+    const bool is_toc = path.size() >= 4 && path.compare(path.size() - 4, 4, ".toc") == 0;
+    if (is_toc) return open_folder(path);
+    if (path.size() >= 4) {
+        std::string ext = path.substr(path.size() - 4);
+        for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+        if (ext == ".bin") return open_bin(path);
+    }
+    const char last = path.empty() ? '\0' : path.back();
+    return open_folder(path + ((last == '/' || last == '\\') ? "" : "/") + "disc.toc");
+}
+
+bool PsxCdrom::open_folder(const std::string& toc_path) {
+    close_bin();
+    FILE* toc = std::fopen(toc_path.c_str(), "rb");
+    if (!toc) return false;
+    const size_t slash = toc_path.find_last_of("/\\:");
+    const std::string dir = (slash == std::string::npos) ? std::string() : toc_path.substr(0, slash + 1);
+
+    char line[512];
+    unsigned version = 0, total = 0;
+    if (!std::fgets(line, sizeof(line), toc) || std::sscanf(line, "TENCHU-DISC %u %u", &version, &total) != 2 ||
+        version != 1u) {
+        std::fclose(toc);
+        return false;
+    }
+    while (std::fgets(line, sizeof(line), toc)) {
+        unsigned lba = 0, sectors = 0, first = 0;
+        char kind = 0;
+        int name_at = 0;
+        if (std::sscanf(line, "%u %u %c %u %n", &lba, &sectors, &kind, &first, &name_at) < 4 || !name_at) continue;
+        std::string name = line + name_at;
+        while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();
+        PsxDiscExtent e;
+        e.lba = lba;
+        e.sectors = sectors;
+        e.first = first;
+        e.kind = kind;
+        e.path = dir + name;
+#if defined(__XSDK__) || defined(TARGET_XBOX360)
+        std::replace(e.path.begin(), e.path.end(), '/', '\\');
+#endif
+        extents.push_back(e);
+    }
+    std::fclose(toc);
+    if (extents.empty()) return false;
+    std::sort(extents.begin(), extents.end(),
+              [](const PsxDiscExtent& a, const PsxDiscExtent& b) { return a.lba < b.lba; });
+    total_sectors = total;
+    parse_iso9660();
+    reset();
+    return true;
+}
+
+// Rebuilds one 2352-byte sector from the extracted files. Sectors outside every extent are blank.
+bool PsxCdrom::read_folder_sector(uint32_t lba, uint8_t out_sector[2352]) {
+    std::memset(out_sector, 0, 2352);
+    std::memset(out_sector + 1, 0xFF, 10);
+    lba_to_msf(lba, out_sector[12], out_sector[13], out_sector[14]);
+    for (int i = 12; i <= 14; ++i) out_sector[i] = bin_to_bcd(out_sector[i]);
+    out_sector[15] = 2;
+
+    PsxDiscExtent* e = nullptr;
+    if (ext_hint < extents.size() && lba >= extents[ext_hint].lba &&
+        lba - extents[ext_hint].lba < extents[ext_hint].sectors) {
+        e = &extents[ext_hint];
+    } else {
+        auto it = std::upper_bound(extents.begin(), extents.end(), lba,
+                                   [](uint32_t v, const PsxDiscExtent& x) { return v < x.lba; });
+        if (it != extents.begin() && lba - (it - 1)->lba < (it - 1)->sectors) {
+            ext_hint = (uint32_t)(it - 1 - extents.begin());
+            e = &extents[ext_hint];
+        }
+    }
+    if (!e) {
+        out_sector[18] = out_sector[22] = 0x08u;
+        return true;
+    }
+    if (!e->file) {
+        e->file = std::fopen(e->path.c_str(), "rb");
+        if (!e->file) {
+            pal_log("[CDROM] missing file: %s\n", e->path.c_str());
+            return false;
+        }
+    }
+    const uint32_t index = lba - e->lba;
+    if (e->kind == 'D') {
+        out_sector[18] = out_sector[22] = (index + 1u == e->sectors) ? 0x89u : 0x08u;
+        if (std::fseek(e->file, (long)(index * 2048u), SEEK_SET) != 0) return false;
+        const size_t got = std::fread(out_sector + 24, 1, 2048, e->file);
+        (void)got; // the last sector of a file is short and stays zero padded
+        return true;
+    }
+    if (std::fseek(e->file, (long)((e->first + index) * 2352u), SEEK_SET) != 0) return false;
+    return std::fread(out_sector, 1, 2352, e->file) == 2352u;
+}
+
 void PsxCdrom::close_bin() {
+    for (PsxDiscExtent& e : extents) {
+        if (e.file) std::fclose(e.file);
+    }
+    extents.clear();
+    ext_hint = 0;
     if (bin_file) {
         std::fclose(bin_file);
         bin_file = nullptr;
@@ -86,6 +188,7 @@ void PsxCdrom::reset() {
 }
 
 bool PsxCdrom::read_raw_sector(uint32_t lba, uint8_t out_sector[2352]) {
+    if (!extents.empty()) return lba < total_sectors && read_folder_sector(lba, out_sector);
     if (!bin_file || lba >= total_sectors) return false;
     std::fseek(bin_file, (long)((uint64_t)lba * 2352ull), SEEK_SET);
     return std::fread(out_sector, 1, 2352, bin_file) == 2352;

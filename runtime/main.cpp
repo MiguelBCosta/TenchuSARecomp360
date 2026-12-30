@@ -198,13 +198,14 @@ int main(int argc, char** argv) {
 #if defined(__XSDK__) || defined(_XBOX) || defined(TARGET_XBOX360)
     if (!disc_explicit) {
         static const char* const kCandidates[] = {
+            "game:/disc/disc.toc", // folder made by tools/extract_folder.py
             "game:/tenchu.bin",
             "game:/Tenchu - Stealth Assassins (USA) (v1.1).bin",
             "usb:/tenchu.bin",
             "hdd:/Games/TenchuRecomp/tenchu.bin",
         };
         for (const char* cand : kCandidates) {
-            if (cdrom.open_bin(cand)) {
+            if (cdrom.open_disc(cand)) {
                 disc_path = cand;
                 disc_opened = true;
                 break;
@@ -212,11 +213,14 @@ int main(int argc, char** argv) {
             pal_log("[BOOT] Disc not found at %s\n", cand);
         }
     } else {
-        disc_opened = cdrom.open_bin(disc_path);
+        disc_opened = cdrom.open_disc(disc_path);
     }
 #else
-    (void)disc_explicit;
-    disc_opened = cdrom.open_bin(disc_path);
+    disc_opened = cdrom.open_disc(disc_path);
+    if (!disc_opened && !disc_explicit) { // an extracted "disc" folder next to the game
+        disc_path = "disc";
+        disc_opened = cdrom.open_disc(disc_path);
+    }
 #endif
     if (!disc_opened) {
         pal_log("[ERROR] Failed to open disc image: %s\n", disc_path.c_str());
