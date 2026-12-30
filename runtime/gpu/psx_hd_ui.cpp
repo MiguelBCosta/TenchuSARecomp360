@@ -1259,8 +1259,15 @@ void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_
                 const float* f = &fill[(y * bw + x) * 3];
                 const uint32_t argb = 0xFF000000u | ((uint32_t)f[0] << 16) | ((uint32_t)f[1] << 8) | (uint32_t)f[2];
                 for (int py = (int)((by + y) * kZoom); py < (int)((by + y + 1) * kZoom); ++py) {
+                    uint32_t value = argb;
+                    if (plate) { // as in the original: the floor shows through, less and less downwards
+                        const float t = std::clamp(((float)py / kZoom - 190.0f) / 22.0f, 0.0f, 1.0f);
+                        const float alpha = 0.06f + 0.80f * t * t * (3.0f - 2.0f * t);
+                        auto lift = [&](int shift) { return std::min(255u, ((argb >> shift) & 255u) * 5u / 4u) << shift; };
+                        value = ((uint32_t)(alpha * 255.0f) << 24) | lift(16) | lift(8) | lift(0);
+                    }
                     for (int px = (int)((bx + x) * kZoom); px < (int)((bx + x + 1) * kZoom); ++px) {
-                        out_argb[py * (int)kBriefingW + px] = argb;
+                        out_argb[py * (int)kBriefingW + px] = value;
                     }
                 }
             }
