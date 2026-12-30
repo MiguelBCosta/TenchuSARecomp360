@@ -119,6 +119,7 @@ file(GLOB GENERATED_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/generated/mod_run_*.cpp"
     "${CMAKE_SOURCE_DIR}/generated/mod_menu_*.cpp"
     "${CMAKE_SOURCE_DIR}/generated/mod_main_*.cpp"
+    "${CMAKE_SOURCE_DIR}/generated/mod_ending_*.cpp"
 )
 
 add_library(tenchu_recomp_mods STATIC

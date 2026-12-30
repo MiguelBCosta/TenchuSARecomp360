@@ -6,6 +6,7 @@
 #include "cdrom/psx_cdrom.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
+#include "mod_ending.h"
 #include "mod_main.h"
 #include "mod_menu.h"
 #include "mod_slus.h"
@@ -28,6 +29,8 @@ const XaModule kSlus = { 0x80016AE4u, 0x80016C4Cu, 0x800168F8u, 0x80043B84u,
                          &mod_slus::fn_80024024, &mod_slus::fn_80025A84, &mod_slus::fn_80039064 };
 const XaModule kMenu = { 0x8001712Cu, 0x80017294u, 0x80016F40u, 0x8004ED98u,
                          &mod_menu::fn_8002FEE8, &mod_menu::fn_80031948, &mod_menu::fn_80044298 };
+const XaModule kEnding = { 0x80016FE8u, 0x80017150u, 0x80016DFCu, 0x80046898u,
+                          &mod_ending::fn_80026D38, &mod_ending::fn_80028798, &mod_ending::fn_8003BD78 };
 const XaModule kMain = { 0x8004EA84u, 0x8004EBE8u, 0x8004E89Cu, 0x8008C970u,
                          &mod_main::fn_8006CD48, &mod_main::fn_8006E308, &mod_main::fn_8007A508 };
 
@@ -143,3 +146,4 @@ bool hook(PsxContext& ctx, uint32_t addr, const XaModule& m) {
 bool tenchu_xa_slus_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kSlus); }
 bool tenchu_xa_menu_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kMenu); }
 bool tenchu_xa_main_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kMain); }
+bool tenchu_xa_ending_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kEnding); }

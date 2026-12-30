@@ -6,6 +6,7 @@
 #include "cdrom/psx_cdrom.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
+#include "mod_ending.h"
 #include "mod_menu.h"
 #include "mod_slus.h"
 #include "platform/pal.h"
@@ -26,6 +27,9 @@ const VideoModule kSlus = { 0x800177C4u, 0x8001E0E4u, 0x8001DFF4u, 208u, &mod_sl
                             &mod_slus::fn_8003DCA0 };
 const VideoModule kMenu = { 0x80017DF0u, 0x80029F98u, 0x80029EA8u, 340u, &mod_menu::fn_80048BC8,
                             &mod_menu::fn_80048E64 };
+
+const VideoModule kEnding = { 0x80017D08u, 0x80020DE8u, 0x80020CF8u, 300u, &mod_ending::fn_80040718,
+                              &mod_ending::fn_800409B4 };
 
 constexpr uint32_t kRingBytes = 0x10000u;   // what the game allocates for the ring
 constexpr uint32_t kHeaderAt = 0xFF00u;     // frame header kept at the end of it
@@ -111,3 +115,4 @@ static_assert(kHeaderAt + 32u <= kRingBytes, "frame header must fit in the ring"
 
 bool tenchu_video_slus_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kSlus); }
 bool tenchu_video_menu_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kMenu); }
+bool tenchu_video_ending_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kEnding); }

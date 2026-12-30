@@ -8,7 +8,7 @@ Run from your own legally dumped Tenchu PS1 disc (.bin/.cue):
 
 Stages:
   1. Extract PS-X EXEs + disc manifest (tools/extract_disc.py -> extracted/)
-  2. Statically recompile SLUS_007.06, RUN.EXE, MENU.EXE, MAIN.EXE (-> generated/)
+  2. Statically recompile SLUS_007.06, RUN.EXE, MENU.EXE, MAIN.EXE, ENDING.EXE (-> generated/)
   3. Generate Xbox 360 button sprites & Tenchu VRAM/CLUT patch table
      (tools/gen_xbox_buttons.py, tools/gen_button_patches.py -> runtime/gpu/)
   4. Optional: build PC runtime (--build-pc) or Xbox 360 .xex via Docker (--build-x360-docker)
@@ -42,6 +42,7 @@ MODULES = [
     ("run", "RUN.EXE"),
     ("menu", "MENU.EXE"),
     ("main", "MAIN.EXE"),
+    ("ending", "ENDING.EXE"),
 ]
 
 

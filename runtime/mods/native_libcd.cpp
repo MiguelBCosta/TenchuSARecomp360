@@ -23,6 +23,8 @@ const CdLibrary kRun = { 0x80114DDCu, 0x80116FF0u, 0x80117010u, 0x80117058u, 0x8
                          0x801172C8u, 0x80116CBCu, 0x80116DBCu, 0x8011798Cu };
 const CdLibrary kMenu = { 0x80026808u, 0x80026A5Cu, 0x80026A7Cu, 0x80026AC4u, 0x80026C00u,
                           0x80026D34u, 0x80029728u, 0x80029828u, 0x80028808u };
+const CdLibrary kEnding = { 0x8001D5F8u, 0x8001D84Cu, 0x8001D86Cu, 0x8001D8B4u, 0x8001D9F0u,
+                            0x8001DB24u, 0x80020518u, 0x80020618u, 0x8001F5F8u };
 const CdLibrary kMain = { 0x8005E918u, 0x8005EBBCu, 0x8005EBDCu, 0x8005EC24u, 0x8005ED60u,
                           0x8005EE94u, 0x80061898u, 0x80061998u, 0x80060968u };
 
@@ -142,5 +144,6 @@ bool tenchu_libcd_slus_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, a
 bool tenchu_libcd_run_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kRun); }
 bool tenchu_libcd_menu_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kMenu); }
 bool tenchu_libcd_main_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kMain); }
+bool tenchu_libcd_ending_hook(PsxContext& ctx, uint32_t addr) { return hook(ctx, addr, kEnding); }
 
 bool tenchu_run_hook(PsxContext& ctx, uint32_t addr) { return tenchu_libcd_run_hook(ctx, addr); }

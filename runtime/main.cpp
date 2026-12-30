@@ -15,6 +15,7 @@
 #include "mod_run.h"
 #include "mod_menu.h"
 #include "mod_main.h"
+#include "mod_ending.h"
 
 #include <algorithm>
 #include <cmath>
@@ -251,6 +252,7 @@ int main(int argc, char** argv) {
     bios.register_module(&g_mod_run);
     bios.register_module(&g_mod_menu);
     bios.register_module(&g_mod_main);
+    bios.register_module(&g_mod_ending);
     ctx.resident_module = &g_mod_run;
 
     // Enable hardware interrupts by default (COP0 SR = 0x401: IEc=1, IM2=1)

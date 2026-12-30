@@ -40,4 +40,8 @@ bool tenchu_menu_hook(PsxContext& ctx, uint32_t addr) {
     if (addr == 0x8002574Cu) return native_load(ctx);
     return tenchu_xa_menu_hook(ctx, addr) || tenchu_video_menu_hook(ctx, addr) || tenchu_libcd_menu_hook(ctx, addr);
 }
+bool tenchu_ending_hook(PsxContext& ctx, uint32_t addr) {
+    if (addr == 0x8001C53Cu) return native_load(ctx);
+    return tenchu_xa_ending_hook(ctx, addr) || tenchu_video_ending_hook(ctx, addr) || tenchu_libcd_ending_hook(ctx, addr);
+}
 bool tenchu_native_loader_hook(PsxContext& ctx, uint32_t addr) { return addr == 0x8005D6F4u && native_load(ctx); }

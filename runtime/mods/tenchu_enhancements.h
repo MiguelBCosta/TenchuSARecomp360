@@ -23,3 +23,8 @@ bool tenchu_libcd_run_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_libcd_menu_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_libcd_main_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_run_hook(PsxContext& ctx, uint32_t addr);
+// ENDING.EXE
+bool tenchu_ending_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_libcd_ending_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_xa_ending_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_video_ending_hook(PsxContext& ctx, uint32_t addr);
