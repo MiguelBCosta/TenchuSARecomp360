@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 SCALE = 3                       # one texel per screen pixel at 720p
 SIZES = {1: (336, 188), 2: (224, 200), 3: (176, 196), 4: (256, 186), 5: (272, 188), 6: (256, 219), 7: (256, 228), 8: (240, 198), 10: (352, 192), 11: (320, 192)}  # original picture, by number
 PITCH_X, PITCH_Y, TOP = 16, 15.2, 2
+TURNED = "「」『』（）ー…"
 SMALL = "っゃゅょぁぃぅぇぉッャュョ"
 
 
@@ -39,7 +40,13 @@ def main():
             elif ch in SMALL:
                 x += PITCH_X * 0.1 * SCALE
                 y -= PITCH_Y * 0.1 * SCALE
-            draw.text((x, y), ch, font=font, fill=255, anchor="mm")
+            if ch in TURNED:             # brackets and dashes lie along the column
+                size = int(20 * SCALE)
+                tile = Image.new("L", (size, size), 0)
+                ImageDraw.Draw(tile).text((size / 2, size / 2), ch, font=font, fill=255, anchor="mm")
+                cover.paste(255, (int(x - size / 2), int(y - size / 2)), tile.rotate(-90, resample=Image.BICUBIC))
+            else:
+                draw.text((x, y), ch, font=font, fill=255, anchor="mm")
     # white lettering over a soft dark edge, like the original
     shadow = cover.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
     shadow = Image.composite(shadow, Image.new("L", cover.size, 0), shadow)
