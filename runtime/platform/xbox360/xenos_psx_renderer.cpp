@@ -33,7 +33,8 @@ static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
 static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
 static constexpr int32_t kHdBeamTexId = kHdHeadingTexId + 1;
 static constexpr int32_t kHdCustomBgTexId = kHdBeamTexId + 1; // two: replacement backgrounds in mods/
-static constexpr int32_t kHdItemTexId = kHdCustomBgTexId + 2; // one per item description
+static constexpr int32_t kHdStageTexId = kHdCustomBgTexId + 3; // stage selection pictures
+static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kStageArtCount; // one per item description
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -349,10 +350,16 @@ void XenosPsxRenderer::shutdown() {
         screen_tex_ready_ = false;
         screen_built_ = nullptr;
     }
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         if (custom_bg_ready_[i]) {
             xsdk_texture_free(&custom_bg_tex_[i]);
             custom_bg_ready_[i] = false;
+        }
+    }
+    for (uint32_t i = 0; i < psx_hd_ui::kStageArtCount; ++i) {
+        if (stage_ready_[i]) {
+            xsdk_texture_free(&stage_tex_[i]);
+            stage_ready_[i] = false;
         }
     }
     if (beam_ready_) {
@@ -566,6 +573,7 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
         screen_gen_ = gpu.vram_gen;
         screen_shown_ = psx_hd_ui::find_screen_text(gpu, 704u, 256u);
         if (!screen_shown_) screen_shown_ = psx_hd_ui::find_screen_text(gpu, 512u, 0u);
+        if (!screen_shown_) screen_shown_ = psx_hd_ui::find_screen_text(gpu, 640u, 0u);
         if (screen_shown_ && screen_shown_ != screen_built_) {
             if (!screen_tex_ready_) {
                 if (!NT_SUCCESS(xsdk_texture_create(&screen_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
@@ -576,7 +584,7 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
                 screen_tex_ready_ = true;
             }
             std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH);
-            const int which = psx_hd_ui::screen_text_is_item_selection(*screen_shown_) ? 0 : 1;
+            const int which = psx_hd_ui::screen_background_index(*screen_shown_);
             custom_bg_shown_ = load_custom_background(which) ? which : -1;
             psx_hd_ui::synthesize_screen_text(gpu, *screen_shown_, stage.data(), custom_bg_shown_ < 0);
             xsdk_texture_upload(&screen_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
@@ -585,7 +593,7 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
         }
     }
     if (screen_shown_) {
-        const int which = psx_hd_ui::screen_text_is_item_selection(*screen_shown_) ? 0 : 1;
+        const int which = psx_hd_ui::screen_background_index(*screen_shown_);
         custom_bg_shown_ = custom_bg_ready_[which] ? which : -1;
     }
     return screen_shown_ && psx_hd_ui::screen_text_is(*screen_shown_, vram_x, vram_y, clut);
@@ -595,7 +603,7 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
 // 0 = item selection, 1 = character selection. 1024x768, bytes in A, R, G, B order.
 bool XenosPsxRenderer::load_custom_background(int which) {
     if (custom_bg_ready_[which]) return true;
-    FILE* f = std::fopen(which == 0 ? "game:\\mods\\fundo_itens.raw" : "game:\\mods\\fundo_personagem.raw", "rb");
+    FILE* f = std::fopen(which == 0 ? "game:\\mods\\fundo_itens.raw" : which == 1 ? "game:\\mods\\fundo_personagem.raw" : "game:\\mods\\fundo_mapa.raw", "rb");
     if (!f) return false;
     std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH, 0xFF000000u);
     const size_t want = (size_t)psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingH;
@@ -612,6 +620,26 @@ bool XenosPsxRenderer::load_custom_background(int which) {
     pal_log("[MOD] custom background %d loaded\n", which);
     custom_bg_ready_[which] = true;
     return true;
+}
+
+int XenosPsxRenderer::ensure_stage_art(const PsxGpu& gpu, int slot) {
+    // While an old list is redrawn (hold_textures_) video memory may hold something else.
+    if (hold_textures_ || stage_gen_[slot] == gpu.vram_gen) return stage_shown_[slot];
+    stage_gen_[slot] = gpu.vram_gen;
+    const int art = psx_hd_ui::stage_art_identify(gpu, slot);
+    stage_shown_[slot] = art;
+    if (art < 0 || stage_ready_[art]) return art;
+    const psx_hd_ui::StageArtInfo info = psx_hd_ui::stage_art_info(art);
+    XsdkTexture& tex = stage_tex_[art];
+    if (!NT_SUCCESS(xsdk_texture_create(&tex, XSDK_FORMAT_A8R8G8B8, info.tex_w, info.tex_h, 1, true))) {
+        return stage_shown_[slot] = -1;
+    }
+    std::vector<uint32_t> stage((size_t)info.tex_w * info.tex_h);
+    psx_hd_ui::synthesize_stage_art(gpu, art, stage.data());
+    xsdk_texture_upload(&tex, 0, stage.data(), info.tex_w * 4u);
+    xsdk_gpu_invalidate(tex.address, tex.size_bytes);
+    stage_ready_[art] = true;
+    return art;
 }
 
 bool XenosPsxRenderer::ensure_beam(const PsxGpu& gpu) {
@@ -1149,6 +1177,35 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     return true;
                 }
             }
+            // Stage selection: scroll, stage name and rank, each recognised by its place and palette.
+            {
+                int tx[3], ty[3], width = 1, height = 1, slot = -1;
+                for (int i = 0; i < 3; ++i) {
+                    const int s_i = psx_hd_ui::stage_art_slot(pr.tpage, pr.clut, pr.v[i].u, pr.v[i].v, tx[i], ty[i],
+                                                              width, height);
+                    if (s_i < 0 || (i > 0 && s_i != slot)) { slot = -1; break; }
+                    slot = s_i;
+                }
+                const int art = slot >= 0 ? ensure_stage_art(gpu, slot) : -1;
+                if (art >= 0) {
+                    const psx_hd_ui::StageArtInfo info = psx_hd_ui::stage_art_info(art);
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, 1.0f,
+                                  (float)tx[i] / (float)width * (float)info.content_w / (float)info.tex_w,
+                                  (float)ty[i] / (float)height * (float)info.content_h / (float)info.tex_h };
+                    }
+                    push_hd_tri(pr, kHdStageTexId + art, 5u, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
             // Item description picture, 4-bit at (640,256) with its palette at (640,306).
             if ((pr.tpage & 0x19Fu) == 0x1Au && pr.clut == (uint16_t)((306u << 6) | (640u >> 4))) {
                 int ix[3], iy[3];
@@ -1308,9 +1365,11 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             // Which picture does this tile come from? (top-left vertex, in VRAM words/rows)
             const uint32_t px = (uint32_t)(pr.tpage & 15u) * 64u, py = (uint32_t)((pr.tpage >> 4) & 1u) * 256u;
             const uint32_t vx = px + pr.v[0].u / 2u;
-            const uint32_t bg_x = (vx >= 704u && vx < 864u && py == 256u) ? 704u
-                                  : (vx >= 512u && vx < 672u && py == 0u) ? 512u : 0u;
-            if (!bg_x || !ensure_screen_words(gpu, bg_x, py, pr.clut)) return;
+            uint32_t bg_x = 0u;
+            if (py == 256u && vx >= 704u && vx < 864u && ensure_screen_words(gpu, 704u, py, pr.clut)) bg_x = 704u;
+            else if (py == 0u && vx >= 512u && vx < 672u && ensure_screen_words(gpu, 512u, py, pr.clut)) bg_x = 512u;
+            else if (py == 0u && vx >= 640u && vx < 960u && ensure_screen_words(gpu, 640u, py, pr.clut)) bg_x = 640u;
+            if (!bg_x) return;
             // The background is drawn 1:1, so one vertex places the whole picture.
             const float ox = (float)pr.v[0].x - (float)((int)(px - bg_x) * 2 + pr.v[0].u);
             const float oy = (float)pr.v[0].y - (float)pr.v[0].v;
@@ -1320,7 +1379,7 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             const float cb = raw ? 1.0f : (float)pr.v[0].b * (1.0f / 128.0f);
             const float vmax = (float)psx_hd_ui::kBriefingH / (float)psx_hd_ui::kBriefingTexH;
             for (int i = 0; i < 4; ++i) {
-                const float x = ox + ((i & 1) ? 320.0f : 0.0f), y = oy + ((i & 2) ? 240.0f : 0.0f);
+                const float x = ox + ((i & 1) ? (float)psx_hd_ui::screen_picture_width(*screen_shown_) : 0.0f), y = oy + ((i & 2) ? 240.0f : 0.0f);
                 words_quad[i] = { (x - origin_x) * inv_w - 1.0f, 1.0f - (y - origin_y) * inv_h, 0.0f, 1.0f, cr, cg, cb,
                                   1.0f, (i & 1) ? 1.0f : 0.0f, (i & 2) ? vmax : 0.0f };
             }
@@ -1513,7 +1572,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     xsdk_gpu_set_texture(0, &item_tex_[b.tex_idx - kHdItemTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdScreenTexId) {
                     xsdk_gpu_set_texture(0, &screen_tex_, &sampler_linear_);
-                } else if (b.tex_idx >= kHdCustomBgTexId && b.tex_idx < kHdItemTexId) {
+                } else if (b.tex_idx >= kHdStageTexId && b.tex_idx < kHdItemTexId) {
+                    xsdk_gpu_set_texture(0, &stage_tex_[b.tex_idx - kHdStageTexId], &sampler_linear_);
+                } else if (b.tex_idx >= kHdCustomBgTexId && b.tex_idx < kHdStageTexId) {
                     xsdk_gpu_set_texture(0, &custom_bg_tex_[b.tex_idx - kHdCustomBgTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdBeamTexId) {
                     xsdk_gpu_set_texture(0, &beam_tex_, &sampler_linear_);

@@ -116,13 +116,18 @@ private:
     bool ensure_digits(const PsxGpu& gpu);
     bool ensure_heading(const PsxGpu& gpu);
     bool ensure_beam(const PsxGpu& gpu);
+    int ensure_stage_art(const PsxGpu& gpu, int slot); // entry on screen, or -1
+    XsdkTexture stage_tex_[psx_hd_ui::kStageArtCount] = {};
+    bool stage_ready_[psx_hd_ui::kStageArtCount] = {};
+    uint32_t stage_gen_[8] = {};
+    int stage_shown_[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     XsdkTexture beam_tex_ = {};
     bool beam_ready_ = false;
     bool beam_shown_ = false;
     uint32_t beam_gen_ = 0;
     bool load_custom_background(int which);
-    XsdkTexture custom_bg_tex_[2] = {};
-    bool custom_bg_ready_[2] = {};
+    XsdkTexture custom_bg_tex_[3] = {};
+    bool custom_bg_ready_[3] = {};
     int custom_bg_shown_ = -1;
     XsdkTexture heading_tex_ = {};
     bool heading_ready_ = false;

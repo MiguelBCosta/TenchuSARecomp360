@@ -41,7 +41,7 @@ Ou pela linha de comando:
 python tools/build.py --game "D:\meu-tenchu" --out "D:\saida" --target pc
 ```
 
-`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--hd-text` (briefings e descrições de itens em alta resolução, só Xbox 360; aceita fundos próprios nas seleções de item e de personagem, ver `tools/make_background.py`), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
+`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--hd-text` (briefings e descrições de itens em alta resolução, só Xbox 360; aceita fundos próprios nas seleções de item, de personagem e de fase, ver `tools/make_background.py`), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
 
 A primeira compilação para Xbox 360 monta o compilador, e isso demora bastante. As seguintes são rápidas. Em `auto`, o assistente usa o que já estiver pronto.
 

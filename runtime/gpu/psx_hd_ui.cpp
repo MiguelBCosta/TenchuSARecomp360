@@ -8,6 +8,7 @@
 #include <vector>
 #if TENCHU_MOD_HD_TEXT
 #include "hd_name_font.h"
+#include "hd_strings.h"
 #endif
 
 namespace psx_hd_ui {
@@ -1132,10 +1133,12 @@ static constexpr ScreenWord kCharacterWords[] = {
     { "Rikimaru", 17, 190, 120, 213, 62, 2 }, { "Ayame", 213, 189, 297, 213, 70, 2 },
     { "Select", 120, 213, 156, 231, 70, 1 },  { "Cancel", 169, 213, 208, 231, 70, 1 },
 };
+static constexpr ScreenWord kNoWords[] = { { "", 0, 0, 0, 0, 0, 0 } };
 static constexpr ScreenText kScreens[] = {
     { 704u, 256u, 704u, 496u, 54u, 65u, 36u, 15u, 0x8C028D1Eu, 0, kItemWords, 5u },  // @95_SEL_ITEM
     { 704u, 256u, 320u, 511u, 54u, 73u, 36u, 15u, 0x3C145B97u, 8, kItemWords, 5u },  // @95_ITEMSELE
     { 512u, 0u, 320u, 241u, 10u, 192u, 48u, 15u, 0x7D6475DEu, 0, kCharacterWords, 4u }, // @139_PLAY_E
+    { 640u, 0u, 640u, 480u, 100u, 100u, 60u, 20u, 0x8B6ED063u, 0, kNoWords, 0u },          // @156_SELECTSTG, 640 wide
 };
 
 static uint32_t hash_vram(const PsxGpu& gpu, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
@@ -1189,7 +1192,10 @@ static void paint_word(Canvas& c, const char* text, float left, float right, flo
     }
 }
 
-bool screen_text_is_item_selection(const ScreenText& screen) { return screen.words == kItemWords; }
+int screen_background_index(const ScreenText& screen) {
+    return screen.words == kItemWords ? 0 : screen.words == kCharacterWords ? 1 : 2;
+}
+int screen_picture_width(const ScreenText& screen) { return screen.words == kNoWords ? 640 : 320; }
 
 void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb, bool erase_old) {
     constexpr float kZoom = (float)kBriefingW / 320.0f;
@@ -1464,6 +1470,202 @@ void synthesize_digits(const PsxGpu& gpu, uint32_t* out_argb) {
         }
     }
 }
+// ---------------------------------------------------------------------------
+// Mod: HD stage selection
+// ---------------------------------------------------------------------------
+struct ArtSlot {
+    uint32_t x, y, words, rows, bpp, clut_x, clut_y; // where the game keeps the picture
+};
+struct ArtEntry {
+    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank, 3 small rank
+};
+static constexpr ArtSlot kArtSlots[] = {
+    { 640u, 400u, 296u, 68u, 8u, 640u, 484u },
+    { 768u, 256u, 98u, 12u, 4u, 640u, 486u },
+    { 640u, 360u, 64u, 18u, 4u, 640u, 494u },
+    { 960u, 60u, 21u, 24u, 4u, 640u, 487u },
+    { 984u, 60u, 21u, 24u, 4u, 640u, 488u },
+    { 960u, 84u, 21u, 24u, 4u, 640u, 489u },
+    { 984u, 84u, 21u, 24u, 4u, 640u, 490u },
+    { 960u, 108u, 21u, 24u, 4u, 640u, 491u },
+};
+static constexpr ArtEntry kArtEntries[kStageArtCount] = {
+    { 0u, 0u, 0u, 0x20B872AFu },
+    { 0u, 0u, 0u, 0xDFDDEC60u },
+    { 1u, 1u, 0u, 0x2C1B4467u },
+    { 1u, 1u, 1u, 0x901F4D1Fu },
+    { 1u, 1u, 2u, 0xF145254Eu },
+    { 1u, 1u, 3u, 0x8055E38Eu },
+    { 1u, 1u, 4u, 0x7B520DD7u },
+    { 1u, 1u, 5u, 0xDCA78985u },
+    { 1u, 1u, 6u, 0x2359676Du },
+    { 1u, 1u, 7u, 0xD7FDD89Cu },
+    { 1u, 1u, 8u, 0x6A6935DAu },
+    { 1u, 1u, 9u, 0xC39B3DA5u },
+    { 2u, 2u, 0u, 0x3B569CAFu },
+    { 2u, 2u, 1u, 0x1DE0A397u },
+    { 2u, 2u, 2u, 0xC670814Du },
+    { 2u, 2u, 3u, 0x0C875A97u },
+    { 2u, 2u, 4u, 0xAE9A255Bu },
+    { 3u, 3u, 0u, 0x8ECCBB39u },
+    { 4u, 3u, 1u, 0xB16C21BEu },
+    { 5u, 3u, 2u, 0x20DDA702u },
+    { 6u, 3u, 3u, 0x568008DDu },
+    { 7u, 3u, 4u, 0x8A428C01u },
+};
+
+int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty, int& width, int& height) {
+    const uint32_t bpp = ((tpage >> 7) & 3u) == 0u ? 4u : ((tpage >> 7) & 3u) == 1u ? 8u : 16u;
+    const int page_x = (int)(tpage & 15u) * 64, page_y = (int)((tpage >> 4) & 1u) * 256;
+    for (int i = 0; i < (int)(sizeof(kArtSlots) / sizeof(kArtSlots[0])); ++i) {
+        const ArtSlot& s = kArtSlots[i];
+        if (s.bpp != bpp || clut != (uint16_t)((s.clut_y << 6) | (s.clut_x >> 4))) continue;
+        const int per_word = (int)(16u / s.bpp);
+        tx = (page_x - (int)s.x) * per_word + u;
+        ty = page_y + v - (int)s.y;
+        width = (int)s.words * per_word;
+        height = (int)s.rows;
+        if (tx >= 0 && ty >= 0 && tx <= width && ty <= height) return i;
+    }
+    return -1;
+}
+
+int stage_art_identify(const PsxGpu& gpu, int slot) {
+    const ArtSlot& s = kArtSlots[slot];
+    const uint32_t hash = hash_vram(gpu, s.x, s.y, s.words, s.rows);
+    for (int i = 0; i < (int)kStageArtCount; ++i) {
+        if (kArtEntries[i].slot == (uint32_t)slot && kArtEntries[i].hash == hash) return i;
+    }
+    return -1;
+}
+
+// Square pixels on the 960x720 picture of a 640x240 screen: 1.5 across, 3 down per texel;
+// the text textures use 2 and 4, to stay sharp when filtered.
+StageArtInfo stage_art_info(int entry) {
+    const ArtEntry& e = kArtEntries[entry];
+    const ArtSlot& s = kArtSlots[e.slot];
+    const uint32_t w = s.words * (16u / s.bpp), h = s.rows;
+    if (e.kind == 0u) return { 1024u, 256u, w * 3u / 2u, h * 3u };
+    if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
+    if (e.kind == 2u) return { 512u, 128u, w * 2u, h * 4u };
+    return { 256u, 128u, w * 2u, h * 4u };
+}
+
+void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {
+    const ArtEntry& e = kArtEntries[entry];
+    const ArtSlot& s = kArtSlots[e.slot];
+    const StageArtInfo info = stage_art_info(entry);
+    const int w = (int)(s.words * (16u / s.bpp)), h = (int)s.rows;
+    std::memset(out_argb, 0, (size_t)info.tex_w * info.tex_h * sizeof(uint32_t));
+    const uint16_t* clut = &gpu.vram[s.clut_y * PsxGpu::VRAM_W + s.clut_x];
+    auto texel = [&](int x, int y) -> uint16_t {
+        x = std::clamp(x, 0, w - 1);
+        y = std::clamp(y, 0, h - 1);
+        const uint16_t* row = &gpu.vram[(s.y + (uint32_t)y) * PsxGpu::VRAM_W + s.x];
+        if (s.bpp == 8u) return clut[(row[x >> 1] >> ((x & 1) * 8)) & 255u];
+        return clut[(row[x >> 2] >> ((x & 3) * 4)) & 15u];
+    };
+    auto channel = [](uint16_t t, int ch) { return (float)(((t >> (5 * ch)) & 31u) * 255u / 31u); };
+    const float kx = (float)info.content_w / (float)w, ky = (float)info.content_h / (float)h;
+    if (e.kind == 0u) { // the paper itself: smooth enlargement with a little fibre
+        auto weight = [](float t) {
+            t = std::fabs(t);
+            if (t < 1.0f) return 1.5f * t * t * t - 2.5f * t * t + 1.0f;
+            if (t < 2.0f) return -0.5f * t * t * t + 2.5f * t * t - 4.0f * t + 2.0f;
+            return 0.0f;
+        };
+        for (int py = 0; py < (int)info.content_h; ++py) {
+            const float sy = (py + 0.5f) / ky - 0.5f;
+            const int y0 = (int)std::floor(sy);
+            for (int px = 0; px < (int)info.content_w; ++px) {
+                const float sx = (px + 0.5f) / kx - 0.5f;
+                const int x0 = (int)std::floor(sx);
+                float cover = 0.0f, rgb[3] = {}, solid = 0.0f;
+                for (int dy = -1; dy <= 2; ++dy) {
+                    for (int dx = -1; dx <= 2; ++dx) {
+                        const uint16_t t = texel(x0 + dx, y0 + dy);
+                        const float wt = weight(sx - (x0 + dx)) * weight(sy - (y0 + dy));
+                        if (t == 0u) continue;
+                        cover += wt;
+                        solid += wt;
+                        for (int ch = 0; ch < 3; ++ch) rgb[ch] += wt * channel(t, ch);
+                    }
+                }
+                const float a = std::clamp((cover - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
+                if (a <= 0.0f || solid <= 0.05f) continue;
+                uint32_t n = (uint32_t)px * 374761393u + (uint32_t)py * 668265263u;
+                n = (n ^ (n >> 13)) * 1274126177u;
+                const float grain = (float)((n >> 24) & 255u) / 255.0f * 7.0f - 3.5f;
+                uint32_t c[3];
+                for (int ch = 0; ch < 3; ++ch) c[ch] = (uint32_t)std::clamp(rgb[ch] / solid + grain, 0.0f, 255.0f);
+                out_argb[py * (int)info.tex_w + px] =
+                    ((uint32_t)(a * 255.0f) << 24) | (c[0] << 16) | (c[1] << 8) | c[2];
+            }
+        }
+        return;
+    }
+
+    // Text: colour and place come from the original lettering.
+    int x0 = w, x1 = 0, y0 = h, y1 = 0;
+    uint32_t count[256] = {};
+    uint16_t colours[256] = {};
+    int used = 0;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const uint16_t t = texel(x, y);
+            if (t == 0u) continue;
+            x0 = std::min(x0, x); x1 = std::max(x1, x + 1);
+            y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
+            int k = 0;
+            while (k < used && colours[k] != t) ++k;
+            if (k == used && used < 256) colours[used++] = t;
+            if (k < 256) ++count[k];
+        }
+    }
+    if (x1 <= x0) return;
+    uint32_t main_colour = 0xFF302008u, best = 0;
+    for (int k = 0; k < used; ++k) {
+        const uint32_t r = (uint32_t)channel(colours[k], 0), g = (uint32_t)channel(colours[k], 1), b = (uint32_t)channel(colours[k], 2);
+        const bool light = std::max({ r, g, b }) > 120u;
+        if (e.kind != 1u && !light) continue; // ranks: the bright fill, not its dark side
+        if (count[k] > best) {
+            best = count[k];
+            main_colour = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
+    Canvas c{ out_argb, (int32_t)info.tex_w, (int32_t)info.tex_h };
+    const float left = x0 * kx, right = x1 * kx;
+    if (e.kind == 1u) {
+        const hd_ui_atlas::Glyph* glyphs; uint32_t n; const uint8_t* blob;
+        int32_t asc, desc;
+        get_font_info(FONT_SERIF, glyphs, n, blob, asc, desc);
+        const char* text = hd_strings::kStageNames[e.index];
+        float advance = 0.0f;
+        for (const char* p = text; *p; ++p) advance += (float)glyphs[(uint8_t)*p - 0x20u].adv;
+        // capitals take the picture's height, less the room the descenders need
+        const float cap = (float)(y1 - y0) * ky * 0.78f;
+        const float scale_y = cap / (float)-glyphs['A' - 0x20].by;
+        const float scale_x = std::min(scale_y * 1.1f, (right - left) / std::max(1.0f, advance));
+        draw_text_pass(c, FONT_SERIF, text, left, y0 * ky + cap, scale_x, scale_y, main_colour, 1.0f, 0,
+                       (int32_t)info.tex_w, 0);
+        return;
+    }
+    auto rank = [&](const char* text, float top, float bottom) {
+        const float shadow = kx * 1.5f, base = bottom - ky, cap = (bottom - top) - ky * 1.5f;
+        draw_item_name(c, text, left + shadow, right, base + ky, cap, 0xFF101830u, 1.0f);
+        draw_item_name(c, text, left, right - shadow, base, cap, main_colour, 1.0f);
+    };
+    if (e.kind == 2u) {
+        rank(hd_strings::kRanks[e.index], y0 * ky, y1 * ky);
+    } else if (*hd_strings::kSmallRanks[e.index][1]) {
+        const float mid = (y0 + y1) * 0.5f * ky;
+        rank(hd_strings::kSmallRanks[e.index][0], y0 * ky, mid);
+        rank(hd_strings::kSmallRanks[e.index][1], mid, y1 * ky);
+    } else {
+        rank(hd_strings::kSmallRanks[e.index][0], y0 * ky, y1 * ky);
+    }
+}
+
 #endif
 
 } // namespace psx_hd_ui
