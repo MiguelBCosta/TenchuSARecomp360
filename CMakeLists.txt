@@ -9,6 +9,7 @@ option(XENON_USE_SDL3 "Use SDL3-xenon in Xbox 360 PAL" OFF)
 option(ENABLE_XBOX_BUTTON_TEXTURES "Replace PlayStation button icon textures with Xbox 360 button prompts at runtime" ON)
 option(TENCHU_DEBUG_MENU "Developer debug menu (immortal, one-hit-kill); open with L1+R1+SELECT" ON)
 option(TENCHU_MOD_3D_ITEMS "Draw pickups as 3D models instead of the original flat icons" OFF)
+option(TENCHU_MOD_HD_TEXT "Redraw text pictures with a high resolution font (Xbox 360; pilot: Mission 1 briefing)" OFF)
 set(TENCHU_BIN "" CACHE FILEPATH "Optional path to Tenchu (USA v1.1) .bin for Xbox button patch verification")
 
 # Portable PS1 Runtime
@@ -102,6 +103,12 @@ if(TENCHU_DEBUG_MENU)
     target_compile_definitions(psx_runtime PUBLIC TENCHU_DEBUG_MENU=1)
 else()
     target_compile_definitions(psx_runtime PUBLIC TENCHU_DEBUG_MENU=0)
+endif()
+
+if(TENCHU_MOD_HD_TEXT)
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_HD_TEXT=1)
+else()
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_HD_TEXT=0)
 endif()
 
 if(TENCHU_MOD_3D_ITEMS AND NOT EXISTS "${CMAKE_SOURCE_DIR}/runtime/mods/items_3d_data.inc")

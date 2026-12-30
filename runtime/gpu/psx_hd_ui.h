@@ -69,6 +69,16 @@ int32_t match_prim(uint64_t active_mask, const PsxHwPrim& pr);
 // Synthesize an HD UI sheet into out_argb (must hold at least def.hd_w * def.hd_h uint32_t ARGB pixels).
 void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb);
 
+#if TENCHU_MOD_HD_TEXT
+// Mod: mission briefings with their lines redrawn in a high resolution font.
+// Returns the briefing currently in video memory (640,0), or nullptr if it has no HD text.
+struct Briefing;
+const Briefing* find_briefing(const PsxGpu& gpu);
+// Fills a kBriefingW x kBriefingH ARGB picture: the original title art, smoothed, and the lines.
+static constexpr uint32_t kBriefingW = 1024u, kBriefingH = 768u;
+void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb);
+#endif
+
 // Synthesize the 256x64 glossy Xbox 360 jewel badge atlas (5 badges packed horizontally at x = icon * 48).
 void synthesize_badges_atlas(uint32_t* out_argb);
 

@@ -802,4 +802,109 @@ void synthesize_sheet(uint32_t sheet_id, uint32_t* out_argb) {
     }
 }
 
+#if TENCHU_MOD_HD_TEXT
+// ---------------------------------------------------------------------------
+// Mod: HD mission briefings. The game's briefing is a 320x240 picture (@3xx_TITLE*.TIM,
+// 8-bit at VRAM (640,0), palette at (640,480)); it is recognised by a hash of its pixels.
+// ---------------------------------------------------------------------------
+struct BriefingLine {
+    const char* text;
+    float x, baseline, right; // in the picture's 320x240 pixels, measured on the original
+};
+struct Briefing {
+    uint32_t hash;
+    float title_bottom; // rows above this keep the original title art
+    BriefingLine lines[3];
+};
+
+static constexpr Briefing kBriefings[] = {
+    // Mission 1, Punish the Evil Merchant (@365_TITLE_E.TIM)
+    { 0xA3BB9EBEu, 82.0f,
+      { { "Avoid the main gate.", 53.0f, 98.0f, 230.0f },
+        { "Use the grappling hook.", 53.0f, 122.0f, 256.0f },
+        { "Never harm the innocent.", 53.0f, 146.0f, 270.0f } } },
+};
+
+const Briefing* find_briefing(const PsxGpu& gpu) {
+    uint32_t h = 2166136261u;
+    for (uint32_t y = 0; y < 240u; ++y) {
+        const uint16_t* row = &gpu.vram[y * PsxGpu::VRAM_W + 640u];
+        for (uint32_t x = 0; x < 160u; ++x) {
+            h = (h ^ (row[x] & 0xFFu)) * 16777619u;
+            h = (h ^ (row[x] >> 8)) * 16777619u;
+        }
+    }
+    for (const Briefing& b : kBriefings) {
+        if (b.hash == h) return &b;
+    }
+    return nullptr;
+}
+
+void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb) {
+    constexpr float kScale = (float)kBriefingW / 320.0f;
+    for (uint32_t i = 0; i < kBriefingW * kBriefingH; ++i) out_argb[i] = 0xFF000000u;
+
+    // Original pixel (x, y) as 0..255 channels, through the palette.
+    const uint16_t* clut = &gpu.vram[480u * PsxGpu::VRAM_W + 640u];
+    auto texel = [&](int x, int y, int ch) {
+        x = std::clamp(x, 0, 319);
+        y = std::clamp(y, 0, 239);
+        const uint16_t word = gpu.vram[(uint32_t)y * PsxGpu::VRAM_W + 640u + (uint32_t)(x >> 1)];
+        const uint16_t c = clut[(x & 1) ? (word >> 8) : (word & 0xFFu)];
+        return (float)(((c >> (5 * ch)) & 31u) * 255u / 31u);
+    };
+    auto cubic = [](float a, float b, float c, float d, float t) {
+        return b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)));
+    };
+    // Title art, enlarged with a bicubic filter.
+    const int title_rows = (int)(briefing.title_bottom * kScale);
+    for (int py = 0; py < title_rows; ++py) {
+        const float sy = (py + 0.5f) / kScale - 0.5f;
+        const int y0 = (int)std::floor(sy);
+        for (int px = 0; px < (int)kBriefingW; ++px) {
+            const float sx = (px + 0.5f) / kScale - 0.5f;
+            const int x0 = (int)std::floor(sx);
+            uint32_t rgb[3];
+            for (int ch = 0; ch < 3; ++ch) {
+                float col[4];
+                for (int k = 0; k < 4; ++k) {
+                    col[k] = cubic(texel(x0 - 1, y0 - 1 + k, ch), texel(x0, y0 - 1 + k, ch),
+                                   texel(x0 + 1, y0 - 1 + k, ch), texel(x0 + 2, y0 - 1 + k, ch), sx - x0);
+                }
+                rgb[ch] = (uint32_t)std::clamp(cubic(col[0], col[1], col[2], col[3], sy - y0), 0.0f, 255.0f);
+            }
+            out_argb[py * (int)kBriefingW + px] = 0xFF000000u | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+        }
+    }
+
+    // The three lines, with the serif face; each is fitted to the width of the original.
+    Canvas c{ out_argb, (int32_t)kBriefingW, (int32_t)kBriefingH };
+    const hd_ui_atlas::Glyph* glyphs; uint32_t count; const uint8_t* blob;
+    int32_t asc, desc;
+    get_font_info(FONT_SERIF, glyphs, count, blob, asc, desc);
+    const float cap = (float)-glyphs['A' - 0x20].by; // capital height of the face, in atlas pixels
+    for (const BriefingLine& line : briefing.lines) {
+        float advance = 0.0f;
+        for (const char* p = line.text; *p; ++p) {
+            const uint32_t idx = (uint32_t)(uint8_t)*p - 0x20u;
+            if (idx < count) advance += (float)glyphs[idx].adv;
+        }
+        const float scale_y = 10.0f * kScale / cap; // capitals are 10 pixels tall in the original
+        const float scale_x = std::min(scale_y * 1.15f, (line.right - line.x) * kScale / std::max(1.0f, advance));
+        const float pen = line.x * kScale, base = line.baseline * kScale;
+        draw_text_pass(c, FONT_SERIF, line.text, pen, base, scale_x, scale_y, 0xFFFFFFFFu, 1.0f, 0,
+                       (int32_t)kBriefingW, 0);
+        // bullet, 12 pixels to the left of the text
+        const float bx = (line.x - 10.0f) * kScale, by = (line.baseline - 5.0f) * kScale, r = 2.0f * kScale;
+        for (int y = (int)(by - r - 1); y <= (int)(by + r + 1); ++y) {
+            for (int x = (int)(bx - r - 1); x <= (int)(bx + r + 1); ++x) {
+                const float d = std::sqrt((x + 0.5f - bx) * (x + 0.5f - bx) + (y + 0.5f - by) * (y + 0.5f - by));
+                const float a = std::clamp(r - d + 0.5f, 0.0f, 1.0f);
+                if (a > 0.0f) blend_pixel_over(c, x, y, 255, 255, 255, (uint8_t)(a * 255.0f));
+            }
+        }
+    }
+}
+#endif
+
 } // namespace psx_hd_ui

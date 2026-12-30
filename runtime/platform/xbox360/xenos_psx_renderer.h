@@ -109,5 +109,13 @@ private:
     HdTexSlot hd_sheets_[psx_hd_ui::kSheetCount] = {};
     XsdkTexture hd_badges_tex_ = {};
     bool hd_badges_ready_ = false;
+#if TENCHU_MOD_HD_TEXT
+    bool ensure_briefing(const PsxGpu& gpu);
+    XsdkTexture briefing_tex_ = {};
+    bool briefing_tex_ready_ = false;
+    bool briefing_shown_ = false;
+    uint32_t briefing_gen_ = 0;
+    const psx_hd_ui::Briefing* briefing_built_ = nullptr;
+#endif
 };
 #endif

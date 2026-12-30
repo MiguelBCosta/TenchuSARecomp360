@@ -26,6 +26,7 @@ static constexpr uint32_t kMaxVertsPerBlock = XenosPsxRenderer::kBlockBytes / si
 static constexpr uint32_t kMaxBatches = 8192;
 static constexpr int32_t kHdTexBase = 1000;
 static constexpr int32_t kHdBadgeTexId = kHdTexBase + (int32_t)psx_hd_ui::kSheetCount;
+static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -329,6 +330,13 @@ void XenosPsxRenderer::shutdown() {
             hd_sheets_[i].ready = false;
         }
     }
+#if TENCHU_MOD_HD_TEXT
+    if (briefing_tex_ready_) {
+        xsdk_texture_free(&briefing_tex_);
+        briefing_tex_ready_ = false;
+        briefing_built_ = nullptr;
+    }
+#endif
     if (hd_badges_ready_) {
         xsdk_texture_free(&hd_badges_tex_);
         hd_badges_ready_ = false;
@@ -514,6 +522,30 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
     stats.tex_uploads++;
     return victim_idx;
 }
+
+#if TENCHU_MOD_HD_TEXT
+bool XenosPsxRenderer::ensure_briefing(const PsxGpu& gpu) {
+    // While an old list is redrawn (hold_textures_) video memory no longer holds the picture.
+    if (hold_textures_ || briefing_gen_ == gpu.vram_gen) return briefing_shown_;
+    briefing_gen_ = gpu.vram_gen;
+    const psx_hd_ui::Briefing* briefing = psx_hd_ui::find_briefing(gpu);
+    briefing_shown_ = false;
+    if (!briefing) return false;
+    if (briefing != briefing_built_) {
+        if (!briefing_tex_ready_) {
+            if (!NT_SUCCESS(xsdk_texture_create(&briefing_tex_, XSDK_FORMAT_A8R8G8B8, 1024, 1024, 1, true))) return false;
+            briefing_tex_ready_ = true;
+        }
+        std::vector<uint32_t> stage(1024u * 1024u, 0xFF000000u);
+        psx_hd_ui::synthesize_briefing(gpu, *briefing, stage.data());
+        xsdk_texture_upload(&briefing_tex_, 0, stage.data(), 1024u * 4u);
+        xsdk_gpu_invalidate(briefing_tex_.address, briefing_tex_.size_bytes);
+        briefing_built_ = briefing;
+    }
+    briefing_shown_ = true;
+    return true;
+}
+#endif
 
 bool XenosPsxRenderer::ensure_hd_sheet(uint32_t sheet_id) {
 #if ENABLE_HD_UI_TEXTURES
@@ -837,6 +869,35 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 stats.hd_badges++;
                 return true;
             }
+#if TENCHU_MOD_HD_TEXT
+            // Mission briefing picture: draw the HD version over the same area.
+            if ((pr.flags & PSX_HW_TEXTURED) != 0u && ((pr.tpage >> 7) & 3u) == 1u &&
+                pr.clut == (uint16_t)((480u << 6) | (640u >> 4))) {
+                int ix[3], iy[3];
+                bool inside = true;
+                for (int i = 0; i < 3; ++i) {
+                    ix[i] = (int)(pr.tpage & 15u) * 128 + pr.v[i].u - 1280;
+                    iy[i] = (int)((pr.tpage >> 4) & 1u) * 256 + pr.v[i].v;
+                    inside = inside && ix[i] >= 0 && ix[i] <= 320 && iy[i] >= 0 && iy[i] <= 240;
+                }
+                if (inside && ensure_briefing(gpu)) {
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, 1.0f, (float)ix[i] / 320.0f,
+                                  (float)iy[i] / 240.0f * (float)psx_hd_ui::kBriefingH / 1024.0f };
+                    }
+                    push_hd_tri(pr, kHdBriefingTexId, 5u, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
+#endif
             if (gpu.hd_ui_active_mask != 0) {
                 int32_t hd_id = psx_hd_ui::match_prim(gpu.hd_ui_active_mask, pr);
                 if (hd_id >= 0 && ensure_hd_sheet((uint32_t)hd_id)) {
@@ -1122,6 +1183,10 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             if (is_tex && b.tex_idx != cur_tex) {
                 if (b.tex_idx == kHdBadgeTexId) {
                     xsdk_gpu_set_texture(0, &hd_badges_tex_, &sampler_linear_);
+#if TENCHU_MOD_HD_TEXT
+                } else if (b.tex_idx == kHdBriefingTexId) {
+                    xsdk_gpu_set_texture(0, &briefing_tex_, &sampler_linear_);
+#endif
                 } else if (b.tex_idx >= kHdTexBase) {
                     xsdk_gpu_set_texture(0, &hd_sheets_[b.tex_idx - kHdTexBase].tex, &sampler_linear_);
                 } else {
