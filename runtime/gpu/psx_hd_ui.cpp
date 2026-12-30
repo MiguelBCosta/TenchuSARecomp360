@@ -1189,7 +1189,9 @@ static void paint_word(Canvas& c, const char* text, float left, float right, flo
     }
 }
 
-void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb) {
+bool screen_text_is_item_selection(const ScreenText& screen) { return screen.words == kItemWords; }
+
+void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb, bool erase_old) {
     constexpr float kZoom = (float)kBriefingW / 320.0f;
     std::memset(out_argb, 0, (size_t)kBriefingW * kBriefingTexH * sizeof(uint32_t));
     Canvas c{ out_argb, (int32_t)kBriefingW, (int32_t)kBriefingTexH };
@@ -1246,7 +1248,7 @@ void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_
         }
         for (int y = 0; y < bh; ++y) {
             for (int x = 0; x < bw; ++x) {
-                if (!erase[y * bw + x]) continue;
+                if (!erase_old || !erase[y * bw + x]) continue;
                 const float* f = &fill[(y * bw + x) * 3];
                 const uint32_t argb = 0xFF000000u | ((uint32_t)f[0] << 16) | ((uint32_t)f[1] << 8) | (uint32_t)f[2];
                 for (int py = (int)((by + y) * kZoom); py < (int)((by + y + 1) * kZoom); ++py) {

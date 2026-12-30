@@ -88,7 +88,9 @@ struct ScreenText;
 const ScreenText* find_screen_text(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y);
 bool screen_text_is(const ScreenText& screen, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
 // Texture of kBriefingW x kBriefingTexH; the picture is its top kBriefingH rows.
-void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb);
+// `erase` covers the original lettering first; pass false over a replacement background.
+void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb, bool erase = true);
+bool screen_text_is_item_selection(const ScreenText& screen);
 // The "CHARACTER" heading (128x32 4-bit sprite at VRAM (320,64), palette at (320,256)).
 static constexpr uint32_t kHeadingW = 1024u, kHeadingH = 256u;
 bool heading_loaded(const PsxGpu& gpu);

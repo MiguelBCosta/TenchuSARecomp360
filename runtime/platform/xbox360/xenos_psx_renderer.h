@@ -115,6 +115,10 @@ private:
     bool ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
     bool ensure_digits(const PsxGpu& gpu);
     bool ensure_heading(const PsxGpu& gpu);
+    bool load_custom_background();
+    XsdkTexture custom_bg_tex_ = {};
+    bool custom_bg_ready_ = false;
+    bool custom_bg_shown_ = false;
     XsdkTexture heading_tex_ = {};
     bool heading_ready_ = false;
     bool heading_shown_ = false;
