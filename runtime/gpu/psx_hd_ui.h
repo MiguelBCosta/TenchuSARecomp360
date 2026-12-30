@@ -95,6 +95,10 @@ bool screen_text_is_item_selection(const ScreenText& screen);
 static constexpr uint32_t kHeadingW = 1024u, kHeadingH = 256u;
 bool heading_loaded(const PsxGpu& gpu);
 void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb);
+// The spotlight over the chosen character (176x208 8-bit at VRAM (672,0), palette (512,255)).
+static constexpr uint32_t kBeamW = 1024u, kBeamH = 1024u; // the picture is its top-left 704x832
+bool beam_loaded(const PsxGpu& gpu);
+void synthesize_beam(const PsxGpu& gpu, uint32_t* out_argb);
 // The menu digits "0123456789-:/" (@95_NUMBER.TIM, 12x12 cells at VRAM (384,360)).
 static constexpr uint32_t kDigitsW = 1024u, kDigitsH = 64u;
 bool digits_loaded(const PsxGpu& gpu);

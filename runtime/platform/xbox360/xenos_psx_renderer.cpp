@@ -31,7 +31,8 @@ static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
 static constexpr int32_t kHdScreenTexId = kHdBriefingTexId + 1; // menu words
 static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
 static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
-static constexpr int32_t kHdCustomBgTexId = kHdHeadingTexId + 1; // two: replacement backgrounds in mods/
+static constexpr int32_t kHdBeamTexId = kHdHeadingTexId + 1;
+static constexpr int32_t kHdCustomBgTexId = kHdBeamTexId + 1; // two: replacement backgrounds in mods/
 static constexpr int32_t kHdItemTexId = kHdCustomBgTexId + 2; // one per item description
 
 struct DrawBatch {
@@ -354,6 +355,10 @@ void XenosPsxRenderer::shutdown() {
             custom_bg_ready_[i] = false;
         }
     }
+    if (beam_ready_) {
+        xsdk_texture_free(&beam_tex_);
+        beam_ready_ = false;
+    }
     if (heading_ready_) {
         xsdk_texture_free(&heading_tex_);
         heading_ready_ = false;
@@ -607,6 +612,23 @@ bool XenosPsxRenderer::load_custom_background(int which) {
     pal_log("[MOD] custom background %d loaded\n", which);
     custom_bg_ready_[which] = true;
     return true;
+}
+
+bool XenosPsxRenderer::ensure_beam(const PsxGpu& gpu) {
+    if (hold_textures_ || beam_gen_ == gpu.vram_gen) return beam_shown_;
+    beam_gen_ = gpu.vram_gen;
+    beam_shown_ = psx_hd_ui::beam_loaded(gpu);
+    if (beam_shown_ && !beam_ready_) {
+        if (!NT_SUCCESS(xsdk_texture_create(&beam_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBeamW, psx_hd_ui::kBeamH, 1, true))) {
+            return beam_shown_ = false;
+        }
+        std::vector<uint32_t> stage(psx_hd_ui::kBeamW * psx_hd_ui::kBeamH);
+        psx_hd_ui::synthesize_beam(gpu, stage.data());
+        xsdk_texture_upload(&beam_tex_, 0, stage.data(), psx_hd_ui::kBeamW * 4u);
+        xsdk_gpu_invalidate(beam_tex_.address, beam_tex_.size_bytes);
+        beam_ready_ = true;
+    }
+    return beam_shown_;
 }
 
 bool XenosPsxRenderer::ensure_heading(const PsxGpu& gpu) {
@@ -1097,6 +1119,36 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     return true;
                 }
             }
+            // Spotlight over the chosen character (8-bit, 176x208 at (672,0), palette (512,255)).
+            if ((pr.tpage & 0x19Fu) == 0x8Au && pr.clut == (uint16_t)((255u << 6) | (512u >> 4))) {
+                bool inside = true;
+                for (int i = 0; i < 3; ++i) inside = inside && pr.v[i].u >= 64 && pr.v[i].u <= 240 && pr.v[i].v <= 208;
+                if (inside && ensure_beam(gpu)) {
+                    uint8_t bm = 5u;
+                    float va = 1.0f;
+                    if (semi) { // same mapping as the other HD sheets
+                        const uint32_t sm = (pr.tpage >> 5) & 3u;
+                        if (sm == 0u) va = 0.5f;
+                        else if (sm == 1u) bm = 6u;
+                        else if (sm == 2u) bm = 7u;
+                        else { bm = 6u; va = 0.25f; }
+                    }
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, va, (float)(pv.u - 64) * 4.0f / (float)psx_hd_ui::kBeamW,
+                                  (float)pv.v * 4.0f / (float)psx_hd_ui::kBeamH };
+                    }
+                    push_hd_tri(pr, kHdBeamTexId, bm, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
             // Item description picture, 4-bit at (640,256) with its palette at (640,306).
             if ((pr.tpage & 0x19Fu) == 0x1Au && pr.clut == (uint16_t)((306u << 6) | (640u >> 4))) {
                 int ix[3], iy[3];
@@ -1463,6 +1515,8 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     xsdk_gpu_set_texture(0, &screen_tex_, &sampler_linear_);
                 } else if (b.tex_idx >= kHdCustomBgTexId && b.tex_idx < kHdItemTexId) {
                     xsdk_gpu_set_texture(0, &custom_bg_tex_[b.tex_idx - kHdCustomBgTexId], &sampler_linear_);
+                } else if (b.tex_idx == kHdBeamTexId) {
+                    xsdk_gpu_set_texture(0, &beam_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdHeadingTexId) {
                     xsdk_gpu_set_texture(0, &heading_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdDigitsTexId) {

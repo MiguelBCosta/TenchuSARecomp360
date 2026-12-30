@@ -1369,6 +1369,68 @@ void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb) {
     }
 }
 
+bool beam_loaded(const PsxGpu& gpu) { return hash_vram(gpu, 672u, 0u, 88u, 208u) == 0xFB74914Du; }
+
+// The original has 32 shades of grey and shows bands. It is smoothed along the rays, which
+// meet above the picture, so the streaks across them stay sharp; then enlarged and dithered.
+void synthesize_beam(const PsxGpu& gpu, uint32_t* out_argb) {
+    constexpr int W = 176, H = 208;
+    constexpr float kApexX = 220.0f, kApexY = -154.0f; // where the edges of the beam cross
+    std::memset(out_argb, 0, (size_t)kBeamW * kBeamH * sizeof(uint32_t));
+    const uint16_t* clut = &gpu.vram[255u * PsxGpu::VRAM_W + 512u];
+    static float light[H][W], cover[H][W], soft_light[H][W], soft_cover[H][W];
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const uint16_t word = gpu.vram[(uint32_t)y * PsxGpu::VRAM_W + 672u + (uint32_t)(x >> 1)];
+            const uint16_t t = clut[(x & 1) ? (word >> 8) : (word & 0xFFu)];
+            light[y][x] = (float)(t & 31u) * 255.0f / 31.0f;
+            cover[y][x] = t ? 1.0f : 0.0f;
+        }
+    }
+    auto sample = [](const float (&img)[H][W], float x, float y) {
+        x = std::clamp(x, 0.0f, (float)(W - 1));
+        y = std::clamp(y, 0.0f, (float)(H - 1));
+        const int x0 = (int)x, y0 = (int)y, x1 = std::min(x0 + 1, W - 1), y1 = std::min(y0 + 1, H - 1);
+        const float fx = x - x0, fy = y - y0;
+        return (img[y0][x0] * (1 - fx) + img[y0][x1] * fx) * (1 - fy) + (img[y1][x0] * (1 - fx) + img[y1][x1] * fx) * fy;
+    };
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            float dx = x - kApexX, dy = y - kApexY;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            dx /= len;
+            dy /= len;
+            const float cx = -dy, cy = dx; // across the rays
+            float l = 0.0f, c = 0.0f, total = 0.0f;
+            for (int i = -7; i <= 7; ++i) {
+                const float along = 1.6f * i, wa = std::exp(-along * along / (2.0f * 6.0f * 6.0f));
+                for (int j = -1; j <= 1; ++j) {
+                    const float across = 0.7f * j, w = wa * (j ? 0.5f : 1.0f);
+                    const float sx = x + dx * along + cx * across, sy = y + dy * along + cy * across;
+                    l += w * sample(light, sx, sy);
+                    c += w * sample(cover, sx, sy);
+                    total += w;
+                }
+            }
+            soft_light[y][x] = l / total;
+            soft_cover[y][x] = c / total;
+        }
+    }
+    static const float kDither[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    for (int py = 0; py < H * 4; ++py) {
+        for (int px = 0; px < W * 4; ++px) {
+            const float x = (px + 0.5f) / 4.0f - 0.5f, y = (py + 0.5f) / 4.0f - 0.5f;
+            const float a = std::clamp(sample(soft_cover, x, y), 0.0f, 1.0f);
+            if (a <= 0.004f) continue;
+            // colour times coverage gives the light: right for both additive and averaged blending
+            const float d = (kDither[py & 3][px & 3] - 7.5f) / 16.0f;
+            const uint32_t g = (uint32_t)std::clamp(sample(soft_light, x, y) / a + d + 0.5f, 0.0f, 255.0f);
+            const uint32_t alpha = (uint32_t)std::clamp(a * 255.0f + d + 0.5f, 0.0f, 255.0f);
+            out_argb[py * (int)kBeamW + px] = (alpha << 24) | (g << 16) | (g << 8) | g;
+        }
+    }
+}
+
 bool digits_loaded(const PsxGpu& gpu) { return hash_vram(gpu, 384u, 360u, 39u, 12u) == 0x4D90A42Bu; }
 
 void synthesize_digits(const PsxGpu& gpu, uint32_t* out_argb) {
