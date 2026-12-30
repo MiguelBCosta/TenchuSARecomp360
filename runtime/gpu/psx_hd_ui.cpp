@@ -1492,7 +1492,7 @@ struct ArtSlot {
     uint32_t x, y, words, rows, bpp, clut_x, clut_y; // where the game keeps the picture
 };
 struct ArtEntry {
-    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank title, 3 small rank title, 4 stage photo
+    uint32_t slot, kind, index, hash; // kind: 0 scroll, 1 stage name, 2 rank title, 3 small rank title, 4 stage photo, 5 intro text
 };
 static constexpr ArtSlot kArtSlots[] = {
     { 640u, 400u, 296u, 68u, 8u, 640u, 484u },
@@ -1504,6 +1504,22 @@ static constexpr ArtSlot kArtSlots[] = {
     { 984u, 84u, 21u, 24u, 4u, 640u, 490u },
     { 960u, 108u, 21u, 24u, 4u, 640u, 491u },
     { 960u, 174u, 32u, 48u, 4u, 640u, 481u }, // stage photos
+    { 832u, 256u, 88u, 228u, 4u, 832u, 509u }, // intro text (the largest of them)
+};
+// words and rows of @95_MOJOn.TIM, by the game's number n
+static constexpr uint32_t kTextSize[12][2] = {
+    { 0u, 0u },
+    { 84u, 188u },
+    { 56u, 200u },
+    { 44u, 196u },
+    { 64u, 186u },
+    { 68u, 188u },
+    { 64u, 219u },
+    { 64u, 228u },
+    { 60u, 198u },
+    { 0u, 0u },
+    { 88u, 192u },
+    { 80u, 192u },
 };
 static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 0u, 0u, 0u, 0x20B872AFu },
@@ -1538,6 +1554,16 @@ static constexpr ArtEntry kArtEntries[kStageArtCount] = {
     { 8u, 4u, 7u, 0xCFAF2BC2u },
     { 8u, 4u, 8u, 0x2C013AB9u },
     { 8u, 4u, 9u, 0xBD202F1Cu },
+    { 9u, 5u, 1u, 0x08AD0BCEu },
+    { 9u, 5u, 2u, 0x5D527B09u },
+    { 9u, 5u, 3u, 0xA84E3194u },
+    { 9u, 5u, 4u, 0xE8E5E602u },
+    { 9u, 5u, 5u, 0x7E0628FAu },
+    { 9u, 5u, 6u, 0x52D6D669u },
+    { 9u, 5u, 7u, 0x3AB23390u },
+    { 9u, 5u, 8u, 0x2AB9FBC1u },
+    { 9u, 5u, 10u, 0xF0304C44u },
+    { 9u, 5u, 11u, 0x4F9D5644u },
 };
 
 int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty, int& width, int& height) {
@@ -1552,7 +1578,7 @@ int stage_art_slot(uint16_t tpage, uint16_t clut, int u, int v, int& tx, int& ty
         width = (int)s.words * per_word;
         height = (int)s.rows;
         // the seventh stage's photo is four texels wider than the others
-        if (tx >= 0 && ty >= 0 && tx <= width + (i == 8 ? 4 : 0) && ty <= height) return i;
+        if (tx >= 0 && ty >= 0 && tx <= width + (i >= 8 ? 4 : 0) && ty <= height + (i >= 9 ? 4 : 0)) return i;
     }
     return -1;
 }
@@ -1561,7 +1587,13 @@ int stage_art_identify(const PsxGpu& gpu, int slot) {
     const ArtSlot& s = kArtSlots[slot];
     const uint32_t hash = hash_vram(gpu, s.x, s.y, s.words, s.rows);
     for (int i = 0; i < (int)kStageArtCount; ++i) {
-        if (kArtEntries[i].slot == (uint32_t)slot && kArtEntries[i].hash == hash) return i;
+        const ArtEntry& e = kArtEntries[i];
+        if (e.slot != (uint32_t)slot) continue;
+        if (e.kind == 5u) {
+            if (hash_vram(gpu, s.x, s.y, kTextSize[e.index][0], kTextSize[e.index][1]) == e.hash) return i;
+        } else if (e.hash == hash) {
+            return i;
+        }
     }
     return -1;
 }
@@ -1576,9 +1608,11 @@ StageArtInfo stage_art_info(int entry) {
     if (e.kind == 1u) return { 1024u, 64u, w * 2u, h * 4u };
     if (e.kind == 2u) return { 1024u, 128u, w * 3u, h * 6u };
     if (e.kind == 4u) return { 256u, 256u, 192u, 144u }; // one texel per screen pixel
+    if (e.kind == 5u) return { 1024u, 1024u, kTextSize[e.index][0] * 4u * 3u, kTextSize[e.index][1] * 3u };
     return { 256u, 256u, w * 3u, h * 6u };
 }
 bool stage_art_is_scroll(int entry) { return kArtEntries[entry].kind == 0u; }
+int stage_art_intro_text(int entry) { return kArtEntries[entry].kind == 5u ? (int)kArtEntries[entry].index : 0; }
 int stage_art_photo(int entry) { return kArtEntries[entry].kind == 4u ? (int)kArtEntries[entry].index + 1 : 0; }
 
 void synthesize_stage_art(const PsxGpu& gpu, int entry, uint32_t* out_argb) {

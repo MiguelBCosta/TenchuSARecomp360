@@ -120,8 +120,8 @@ private:
     bool load_custom_picture(const char* path, const psx_hd_ui::StageArtInfo& info, uint32_t* out);
     XsdkTexture stage_tex_[psx_hd_ui::kStageArtCount] = {};
     bool stage_ready_[psx_hd_ui::kStageArtCount] = {};
-    uint32_t stage_gen_[9] = {};
-    int stage_shown_[9] = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+    uint32_t stage_gen_[psx_hd_ui::kArtSlotCount] = {};
+    int stage_shown_[psx_hd_ui::kArtSlotCount] = {}; // meaningful once its generation was read
     XsdkTexture beam_tex_ = {};
     bool beam_ready_ = false;
     bool beam_shown_ = false;

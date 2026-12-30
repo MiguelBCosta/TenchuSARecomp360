@@ -647,7 +647,12 @@ int XenosPsxRenderer::ensure_stage_art(const PsxGpu& gpu, int slot) {
     const int photo = psx_hd_ui::stage_art_photo(art);
     const psx_hd_ui::StageArtInfo info = psx_hd_ui::stage_art_info(art);
     std::vector<uint32_t> stage((size_t)info.tex_w * info.tex_h);
-    if (photo) { // without a replacement picture the game's own photo stays
+    const int text = psx_hd_ui::stage_art_intro_text(art);
+    if (text) {
+        char path[64];
+        std::snprintf(path, sizeof(path), "game:\\mods\\intro\\texto%03d.raw", text);
+        if (!load_custom_picture(path, info, stage.data())) return stage_shown_[slot] = -1;
+    } else if (photo) { // without a replacement picture the game's own photo stays
         char path[64];
         std::snprintf(path, sizeof(path), "game:\\mods\\fases\\fase%02d.raw", photo);
         if (!load_custom_picture(path, info, stage.data())) return stage_shown_[slot] = -1;
@@ -1212,6 +1217,10 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 const int art = slot >= 0 ? ensure_stage_art(gpu, slot) : -1;
                 if (art >= 0) {
                     const psx_hd_ui::StageArtInfo info = psx_hd_ui::stage_art_info(art);
+                    if (psx_hd_ui::stage_art_intro_text(art)) { // each text has its own size
+                        width = (int)info.content_w / 3;
+                        height = (int)info.content_h / 3;
+                    }
                     PsxXenosVertex hv[3];
                     for (int i = 0; i < 3; ++i) {
                         const PsxHwVert& pv = pr.v[i];
@@ -1224,7 +1233,15 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                                   (float)tx[i] / (float)width * (float)info.content_w / (float)info.tex_w,
                                   (float)ty[i] / (float)height * (float)info.content_h / (float)info.tex_h };
                     }
-                    push_hd_tri(pr, kHdStageTexId + art, 5u, hv[0], hv[1], hv[2]);
+                    uint8_t bm = 5u;
+                    if (semi) { // same mapping as the other HD sheets
+                        const uint32_t sm = (pr.tpage >> 5) & 3u;
+                        if (sm == 1u || sm == 3u) bm = 6u;
+                        else if (sm == 2u) bm = 7u;
+                        const float va = sm == 0u ? 0.5f : sm == 3u ? 0.25f : 1.0f;
+                        for (PsxXenosVertex& v : hv) v.a = va;
+                    }
+                    push_hd_tri(pr, kHdStageTexId + art, bm, hv[0], hv[1], hv[2]);
                     stats.hd_prims++;
                     return true;
                 }
