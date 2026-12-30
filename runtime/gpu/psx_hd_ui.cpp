@@ -1129,7 +1129,7 @@ static constexpr ScreenWord kItemWords[] = {
     { "Start", 115, 214, 148, 229, 70, 1 },
 };
 static constexpr ScreenWord kCharacterWords[] = {
-    { "Rikimaru", 20, 190, 117, 209, 62, 2 }, { "Ayame", 218, 189, 293, 209, 70, 2 },
+    { "Rikimaru", 17, 190, 120, 213, 62, 2 }, { "Ayame", 213, 189, 297, 213, 70, 2 },
     { "Select", 120, 213, 156, 231, 70, 1 },  { "Cancel", 169, 213, 208, 231, 70, 1 },
 };
 static constexpr ScreenText kScreens[] = {
@@ -1201,30 +1201,6 @@ void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_
         const uint16_t t = clut[(x & 1) ? (word >> 8) : (word & 0xFFu)];
         return (int)(((t >> (5 * ch)) & 31u) * 255u / 31u);
     };
-    // A replacement dojo has no name plates of its own: draw them where the original had them.
-    if (!erase_old && screen.words == kCharacterWords) {
-        const struct { float x0, y0, x1, y1; uint32_t top, bottom; } plates[] = {
-            { 17.0f, 194.5f, 120.0f, 212.0f, 0x3A2A22u, 0x1C130Fu },
-            { 213.0f, 194.0f, 297.0f, 212.0f, 0x252B45u, 0x10131Fu },
-        };
-        for (const auto& pl : plates) {
-            const int y0 = (int)(pl.y0 * kZoom), y1 = (int)(pl.y1 * kZoom);
-            const int x0 = (int)(pl.x0 * kZoom), x1 = (int)(pl.x1 * kZoom);
-            for (int y = y0; y < y1; ++y) {
-                const float t = (float)(y - y0) / (float)(y1 - y0);
-                uint32_t rgb[3];
-                for (int ch = 0; ch < 3; ++ch) {
-                    const float a = (float)((pl.top >> (16 - 8 * ch)) & 255u), b = (float)((pl.bottom >> (16 - 8 * ch)) & 255u);
-                    rgb[ch] = (uint32_t)(a + (b - a) * t);
-                }
-                for (int x = x0; x < x1; ++x) {
-                    const bool rim = x - x0 < 3 || x1 - 1 - x < 3 || y - y0 < 3 || y1 - 1 - y < 3;
-                    const uint32_t lift = rim ? 26u : 0u;
-                    blend_pixel_over(c, x, y, rgb[0] + lift, rgb[1] + lift, rgb[2] + lift, 215);
-                }
-            }
-        }
-    }
     for (uint32_t wi = 0; wi < screen.count; ++wi) {
         const ScreenWord& word = screen.words[wi];
         const int bx = word.x0, by = word.y0 + screen.dy, bw = word.x1 - word.x0, bh = word.y1 - word.y0;
@@ -1272,7 +1248,14 @@ void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_
         }
         for (int y = 0; y < bh; ++y) {
             for (int x = 0; x < bw; ++x) {
-                if (!erase_old || !erase[y * bw + x]) continue;
+                // A replacement dojo has no name plates: bring the original ones over, with
+                // the old letters already rebuilt. Elsewhere only the letters are covered.
+                bool plate = false;
+                if (!erase_old && screen.words == kCharacterWords && wi < 2u) {
+                    const int px = bx + x, py = by + y;
+                    plate = py >= 190 && py < 212 && (wi == 0u ? px >= 17 && px < 120 : px >= 213 && px < 297);
+                }
+                if (!plate && (!erase_old || !erase[y * bw + x])) continue;
                 const float* f = &fill[(y * bw + x) * 3];
                 const uint32_t argb = 0xFF000000u | ((uint32_t)f[0] << 16) | ((uint32_t)f[1] << 8) | (uint32_t)f[2];
                 for (int py = (int)((by + y) * kZoom); py < (int)((by + y + 1) * kZoom); ++py) {
