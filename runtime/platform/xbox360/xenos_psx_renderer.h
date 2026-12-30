@@ -114,6 +114,11 @@ private:
     int ensure_item_help(const PsxGpu& gpu); // index of the description on screen, or -1
     bool ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
     bool ensure_digits(const PsxGpu& gpu);
+    bool ensure_heading(const PsxGpu& gpu);
+    XsdkTexture heading_tex_ = {};
+    bool heading_ready_ = false;
+    bool heading_shown_ = false;
+    uint32_t heading_gen_ = 0;
     XsdkTexture screen_tex_ = {};
     bool screen_tex_ready_ = false;
     uint32_t screen_gen_ = 0;

@@ -89,6 +89,10 @@ const ScreenText* find_screen_text(const PsxGpu& gpu, uint32_t vram_x, uint32_t 
 bool screen_text_is(const ScreenText& screen, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
 // Texture of kBriefingW x kBriefingTexH; the picture is its top kBriefingH rows.
 void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb);
+// The "CHARACTER" heading (128x32 4-bit sprite at VRAM (320,64), palette at (320,256)).
+static constexpr uint32_t kHeadingW = 1024u, kHeadingH = 256u;
+bool heading_loaded(const PsxGpu& gpu);
+void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb);
 // The menu digits "0123456789-:/" (@95_NUMBER.TIM, 12x12 cells at VRAM (384,360)).
 static constexpr uint32_t kDigitsW = 1024u, kDigitsH = 64u;
 bool digits_loaded(const PsxGpu& gpu);

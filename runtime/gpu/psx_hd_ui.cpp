@@ -1001,10 +1001,10 @@ static constexpr ItemHelp kItemHelp[kItemHelpCount] = {
 
 // Capitals only: a larger one opens each word, smaller ones follow, as in the original lettering.
 static void draw_item_name(Canvas& c, const char* name, float left, float right, float baseline,
-                           float cap, uint32_t colour) {
+                           float cap, uint32_t colour, float small_size = 0.78f) {
     using hd_name_font::kGlyphs;
     const float big = cap / (float)-kGlyphs['H' - hd_name_font::kFirst].by;
-    constexpr float kSmall = 0.78f;
+    const float kSmall = small_size;
     auto glyph = [](char ch) -> const hd_ui_atlas::Glyph& {
         const uint32_t cp = (uint32_t)(uint8_t)((ch >= 'a' && ch <= 'z') ? ch - 32 : ch);
         return kGlyphs[cp - hd_name_font::kFirst];
@@ -1278,6 +1278,59 @@ void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_
                        const int y = std::clamp((int)(py / kZoom) - by, ly0, ly1 - 1);
                        return tint[y];
                    });
+    }
+}
+
+bool heading_loaded(const PsxGpu& gpu) { return hash_vram(gpu, 320u, 64u, 32u, 32u) == 0xE5DAA092u; }
+
+void synthesize_heading(const PsxGpu& gpu, uint32_t* out_argb) {
+    constexpr float kZoom = 8.0f;
+    std::memset(out_argb, 0, (size_t)kHeadingW * kHeadingH * sizeof(uint32_t));
+    Canvas c{ out_argb, (int32_t)kHeadingW, (int32_t)kHeadingH };
+    const uint16_t* clut = &gpu.vram[256u * PsxGpu::VRAM_W + 320u];
+    // The original is black lettering in a raised grey frame with a dark edge. Take the box of
+    // the whole thing and the grey of the frame on each row.
+    int x0 = 128, x1 = 0, y0 = 32, y1 = 0;
+    uint32_t grey[32] = {};
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            const uint16_t word = gpu.vram[(64u + (uint32_t)y) * PsxGpu::VRAM_W + 320u + (uint32_t)(x >> 2)];
+            const uint16_t t = clut[(word >> ((x & 3) * 4)) & 15u];
+            if (!t) continue;
+            x0 = std::min(x0, x); x1 = std::max(x1, x + 1);
+            y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
+            grey[y] = std::max(grey[y], (uint32_t)(t & 31) * 255u / 31u);
+        }
+    }
+    if (x1 <= x0) return;
+    constexpr int kRim = 14, kEdge = 21; // HD pixels around the black lettering
+    const float left = x0 * kZoom + kEdge, right = x1 * kZoom - kEdge;
+    const float top = y0 * kZoom + kEdge, base = y1 * kZoom - kEdge, cap = base - top;
+    std::vector<uint32_t> ink((size_t)c.w * c.h, 0u);
+    Canvas mask{ ink.data(), c.w, c.h };
+    draw_item_name(mask, "CHARACTER", left, right, base, cap, 0xFFFFFFFFu, 1.0f); // all one size
+    // Coverage of the lettering spread by `radius`.
+    auto spread = [&](int x, int y, int radius) {
+        uint32_t a = ink[(size_t)y * c.w + x] >> 24;
+        for (int r = radius; r > 0 && a < 255u; r -= 5) {
+            for (int k = 0; k < 24 && a < 255u; ++k) {
+                const float ang = (float)k * 0.2617994f;
+                const int sx = x + (int)std::lround(std::cos(ang) * r), sy = y + (int)std::lround(std::sin(ang) * r);
+                if (sx >= 0 && sy >= 0 && sx < c.w && sy < c.h) a = std::max(a, ink[(size_t)sy * c.w + sx] >> 24);
+            }
+        }
+        return (uint8_t)a;
+    };
+    for (int y = 0; y < c.h; ++y) {
+        const float sy = std::clamp((y + 0.5f) / kZoom - 0.5f, (float)y0 + 1.0f, (float)y1 - 2.0f);
+        const int row = (int)sy;
+        const uint8_t tone = (uint8_t)((float)grey[row] + ((float)grey[row + 1] - (float)grey[row]) * (sy - row));
+        for (int x = 0; x < c.w; ++x) {
+            if ((float)x < left - 32 || (float)x > right + 32 || (float)y < top - 48 || (float)y > base + 32) continue;
+            if (const uint8_t a = spread(x, y, kEdge)) blend_pixel_over(c, x, y, 0x10, 0x10, 0x10, a);
+            if (const uint8_t a = spread(x, y, kRim)) blend_pixel_over(c, x, y, tone * 4 / 5, tone * 4 / 5, tone * 4 / 5, a);
+            if (const uint8_t a = (uint8_t)(ink[(size_t)y * c.w + x] >> 24)) blend_pixel_over(c, x, y, 0x12, 0x12, 0x12, a);
+        }
     }
 }
 

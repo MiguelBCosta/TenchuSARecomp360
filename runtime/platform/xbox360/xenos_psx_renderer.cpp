@@ -29,7 +29,8 @@ static constexpr int32_t kHdBadgeTexId = kHdTexBase + (int32_t)psx_hd_ui::kSheet
 static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
 static constexpr int32_t kHdScreenTexId = kHdBriefingTexId + 1; // menu words
 static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
-static constexpr int32_t kHdItemTexId = kHdDigitsTexId + 1; // one per item description
+static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
+static constexpr int32_t kHdItemTexId = kHdHeadingTexId + 1; // one per item description
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -345,6 +346,10 @@ void XenosPsxRenderer::shutdown() {
         screen_tex_ready_ = false;
         screen_built_ = nullptr;
     }
+    if (heading_ready_) {
+        xsdk_texture_free(&heading_tex_);
+        heading_ready_ = false;
+    }
     if (digits_ready_) {
         xsdk_texture_free(&digits_tex_);
         digits_ready_ = false;
@@ -565,6 +570,24 @@ bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, u
         }
     }
     return screen_shown_ && psx_hd_ui::screen_text_is(*screen_shown_, vram_x, vram_y, clut);
+}
+
+bool XenosPsxRenderer::ensure_heading(const PsxGpu& gpu) {
+    if (hold_textures_ || heading_gen_ == gpu.vram_gen) return heading_shown_;
+    heading_gen_ = gpu.vram_gen;
+    heading_shown_ = psx_hd_ui::heading_loaded(gpu);
+    if (heading_shown_ && !heading_ready_) {
+        if (!NT_SUCCESS(xsdk_texture_create(&heading_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kHeadingW,
+                                            psx_hd_ui::kHeadingH, 1, true))) {
+            return heading_shown_ = false;
+        }
+        std::vector<uint32_t> stage(psx_hd_ui::kHeadingW * psx_hd_ui::kHeadingH);
+        psx_hd_ui::synthesize_heading(gpu, stage.data());
+        xsdk_texture_upload(&heading_tex_, 0, stage.data(), psx_hd_ui::kHeadingW * 4u);
+        xsdk_gpu_invalidate(heading_tex_.address, heading_tex_.size_bytes);
+        heading_ready_ = true;
+    }
+    return heading_shown_;
 }
 
 bool XenosPsxRenderer::ensure_digits(const PsxGpu& gpu) {
@@ -1017,6 +1040,26 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     return true;
                 }
             }
+            // "CHARACTER" heading (4-bit sprite at (320,64), palette at (320,256)).
+            if ((pr.tpage & 0x19Fu) == 0x05u && pr.clut == (uint16_t)((256u << 6) | (320u >> 4))) {
+                bool inside = true;
+                for (int i = 0; i < 3; ++i) inside = inside && pr.v[i].u <= 128 && pr.v[i].v >= 64 && pr.v[i].v <= 96;
+                if (inside && ensure_heading(gpu)) {
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, 1.0f, (float)pv.u / 128.0f, (float)(pv.v - 64) / 32.0f };
+                    }
+                    push_hd_tri(pr, kHdHeadingTexId, 5u, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
             // Item description picture, 4-bit at (640,256) with its palette at (640,306).
             if ((pr.tpage & 0x19Fu) == 0x1Au && pr.clut == (uint16_t)((306u << 6) | (640u >> 4))) {
                 int ix[3], iy[3];
@@ -1377,6 +1420,8 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     xsdk_gpu_set_texture(0, &item_tex_[b.tex_idx - kHdItemTexId], &sampler_linear_);
                 } else if (b.tex_idx == kHdScreenTexId) {
                     xsdk_gpu_set_texture(0, &screen_tex_, &sampler_linear_);
+                } else if (b.tex_idx == kHdHeadingTexId) {
+                    xsdk_gpu_set_texture(0, &heading_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdDigitsTexId) {
                     xsdk_gpu_set_texture(0, &digits_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdBriefingTexId) {
