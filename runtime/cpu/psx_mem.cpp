@@ -106,7 +106,6 @@ bool PsxContext::tick_cycles(uint32_t n) {
 
     if (timers) timers->tick(*this, cyc);
     if (spu)    spu->tick(*this, cyc);
-    if (pad)    pad->tick(*this, cyc);
     if (bios)   bios->tick_card_probe(*this, cyc);
 
     bool did_irq = false;
@@ -267,126 +266,6 @@ void PsxTimers::tick(PsxContext& ctx, uint32_t cpu_cycles) {
 // ---------------------------------------------------------------------------
 // SIO0 Joypad / Memory Card (minimal hardware fallback alongside HLE InitPAD)
 // ---------------------------------------------------------------------------
-void PsxPad::tick(PsxContext& ctx, uint32_t cpu_cycles) {
-    if (irq_pending) {
-        irq_countdown -= (int32_t)cpu_cycles;
-        if (irq_countdown <= 0) {
-            irq_pending = false;
-            if (ctrl & 0x1000u) {
-                stat |= 0x0200u;
-                ctx.raise_irq(7);
-            }
-        }
-    }
-}
-
-uint8_t PsxPad::read_data() {
-    if (rx_pos < rx_len) {
-        uint8_t v = rx_fifo[rx_pos++];
-        if (rx_pos >= rx_len) stat &= ~0x0002u;
-        return v;
-    }
-    return 0xFFu;
-}
-
-void PsxPad::write_data(PsxContext& ctx, uint8_t val) {
-    tx_data = val;
-    rx_pos = 0;
-    rx_len = 0;
-
-    uint8_t resp = 0xFFu;
-    bool ack = false;
-    const bool port2 = (ctrl & 0x2000u) != 0;
-
-    if (port2) {
-        // Slot 2 is empty (no controller or memory card)
-        resp = 0xFFu;
-        ack = false;
-    } else if (state == 0) {
-        if (val == 0x01u) { // Controller select (Port 1)
-            dev_sel = 1;
-            state = 1;
-            resp = 0xFFu;
-            ack = true;
-        } else if (val == 0x81u) { // Memory card (absent)
-            dev_sel = 2;
-            state = 0;
-            resp = 0xFFu;
-            ack = false;
-        }
-    } else if (dev_sel == 1) {
-        uint16_t raw = (uint16_t)~buttons; // active LOW
-        switch (state) {
-            case 1:
-                if (val == 0x42u) { resp = 0x41u; state = 2; ack = true; } // Digital pad ID lo
-                else { state = 0; resp = 0xFFu; ack = false; }
-                break;
-            case 2:
-                resp = 0x5Au; state = 3; ack = true; break;
-            case 3:
-                resp = (uint8_t)(raw & 0xFFu); state = 4; ack = true; break;
-            case 4:
-                resp = (uint8_t)(raw >> 8); state = 0; ack = false; break;
-            default:
-                state = 0; break;
-        }
-    }
-
-    rx_fifo[rx_len++] = resp;
-    stat |= 0x0002u; // RX not empty
-    if (ack) {
-        // Real PS1 /ACK pulses asynchronously after shifting a byte.
-        // Raising IRQ7 synchronously gets wiped by libpad's `I_STAT &= ~0x80` in 0x8004D198!
-        stat &= ~0x0080u;
-        irq_pending = true;
-        irq_countdown = 800;
-    } else {
-        stat &= ~0x0080u;
-        irq_pending = false;
-        irq_countdown = 0;
-    }
-}
-
-uint32_t PsxPad::read_reg(uint32_t phys, int width) {
-    uint32_t reg = phys & 0xFu;
-    uint32_t res = 0;
-    if (reg == 0) res = read_data();
-    else if (reg == 4) {
-        res = stat;
-        if (ack_countdown > 0) {
-            if (--ack_countdown == 0) stat &= ~0x0080u;
-        }
-    } else if (reg == 8) res = mode;
-    else if (reg == 10) res = ctrl;
-    else if (reg == 14) res = baud;
-    (void)width;
-    return res;
-}
-
-void PsxPad::write_reg(PsxContext& ctx, uint32_t phys, uint32_t val, int width) {
-    uint32_t reg = phys & 0xFu;
-    (void)width;
-    if (reg == 0) {
-        write_data(ctx, (uint8_t)(val & 0xFFu));
-    } else if (reg == 8) {
-        mode = (uint16_t)val;
-    } else if (reg == 10) {
-        ctrl = (uint16_t)val;
-        if (val & 0x0010u) { // ACK reset
-            stat &= ~0x0200u;
-        }
-        if ((val & 0x0040u) || !(val & 0x0002u)) { // Reset or DTR off
-            state = 0;
-            rx_pos = rx_len = 0;
-            irq_pending = false;
-            irq_countdown = 0;
-            stat = 0x0005u;
-        }
-    } else if (reg == 14) {
-        baud = (uint16_t)val;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // DMA execution (channels 0..6)
 // ---------------------------------------------------------------------------
@@ -451,7 +330,7 @@ uint32_t psx_mmio_read32(PsxContext& ctx, uint32_t phys) {
 
     // SIO0
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        return ctx.pad ? ctx.pad->read_reg(phys, 4) : 0u;
+        return 0u; // no serial port: controllers are read natively
     }
 
     // DMA registers
@@ -500,7 +379,7 @@ uint16_t psx_mmio_read16(PsxContext& ctx, uint32_t phys) {
         return ctx.spu ? ctx.spu->read_reg16(phys) : 0u;
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        return ctx.pad ? (uint16_t)ctx.pad->read_reg(phys, 2) : 0u;
+        return 0u; // no serial port: controllers are read natively
     }
     uint32_t v = psx_mmio_read32(ctx, phys & ~3u);
     return (uint16_t)((v >> ((phys & 2u) * 8u)) & 0xFFFFu);
@@ -511,7 +390,7 @@ uint8_t psx_mmio_read8(PsxContext& ctx, uint32_t phys) {
         return cd_register_read(phys);
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        return ctx.pad ? (uint8_t)ctx.pad->read_reg(phys, 1) : 0u;
+        return 0u; // no serial port: controllers are read natively
     }
     uint32_t v = psx_mmio_read32(ctx, phys & ~3u);
     return (uint8_t)((v >> ((phys & 3u) * 8u)) & 0xFFu);
@@ -533,7 +412,7 @@ void psx_mmio_write32(PsxContext& ctx, uint32_t phys, uint32_t val) {
 
     // SIO0
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        if (ctx.pad) ctx.pad->write_reg(ctx, phys, val, 4);
+        (void)val; // no serial port
         return;
     }
 
@@ -598,7 +477,7 @@ void psx_mmio_write16(PsxContext& ctx, uint32_t phys, uint16_t val) {
         return;
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        if (ctx.pad) ctx.pad->write_reg(ctx, phys, val, 2);
+        (void)val; // no serial port
         return;
     }
     if (phys == 0x1F801070u) {
@@ -622,7 +501,7 @@ void psx_mmio_write8(PsxContext& ctx, uint32_t phys, uint8_t val) {
         return;
     }
     if (phys >= 0x1F801040u && phys < 0x1F801050u) {
-        if (ctx.pad) ctx.pad->write_reg(ctx, phys, val, 1);
+        (void)val; // no serial port
         return;
     }
     psx_mmio_write32(ctx, phys & ~3u, (uint32_t)val << ((phys & 3u) * 8u));

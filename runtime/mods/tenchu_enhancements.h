@@ -28,3 +28,8 @@ bool tenchu_ending_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_libcd_ending_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_xa_ending_hook(PsxContext& ctx, uint32_t addr);
 bool tenchu_video_ending_hook(PsxContext& ctx, uint32_t addr);
+// native_pad.cpp
+bool tenchu_pad_main_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_pad_menu_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_pad_slus_hook(PsxContext& ctx, uint32_t addr);
+bool tenchu_pad_ending_hook(PsxContext& ctx, uint32_t addr);

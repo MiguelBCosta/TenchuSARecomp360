@@ -411,6 +411,7 @@ static void handle_exec(PsxContext& ctx, uint32_t hdr_addr, uint32_t argc, uint3
     // Clear old module's IRQ handlers & custom_exit_fn (the new EXE installs its own
     // via ResetCallback / SysEnqIntRP). Resetting prevents dispatching stale addresses!
     ctx.bios->custom_exit_fn = 0;
+    ctx.bios->pad_started = false; // its buffers belong to the old executable
     for (int i = 0; i < 4; ++i) ctx.bios->int_rp_head[i] = 0;
     ctx.i_stat = 0;
     ctx.i_mask = 0;

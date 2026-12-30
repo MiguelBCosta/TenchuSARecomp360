@@ -39,6 +39,17 @@ LIBCD_FUNCS: dict[str, tuple[int, ...]] = {
 for _module, _functions in LIBCD_FUNCS.items():
     HOOKED_FUNCS.setdefault(_module, set()).update(_functions)
 
+# Sony's controller library (native_pad.cpp): StartCom, StopCom, GetState, InfoMode, SetAct,
+# SetMainMode, SetActAlign, InitDirect.
+LIBPAD_FUNCS: dict[str, tuple[int, ...]] = {
+    "slus": (0x80040FF4, 0x80041014, 0x80041080, 0x80041140, 0x800413B4, 0x800413EC, 0x80041434, 0x80042FA4),
+    "menu": (0x8004C1C8, 0x8004C1E8, 0x8004C254, 0x8004C314, 0x8004C588, 0x8004C5C0, 0x8004C608, 0x8004E178),
+    "main": (0x80081BE8, 0x80081C08, 0x80081C74, 0x80081D34, 0x80081FA8, 0x80081FE0, 0x80082028, 0x80083CC8),
+    "ending": (0x80043D08, 0x80043D28, 0x80043D94, 0x80043E54, 0x800440C8, 0x80044100, 0x80044148, 0x80045CB8),
+}
+for _module, _functions in LIBPAD_FUNCS.items():
+    HOOKED_FUNCS.setdefault(_module, set()).update(_functions)
+
 
 def _r_read(reg: int) -> str:
     if reg == 0:
