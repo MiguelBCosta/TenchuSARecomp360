@@ -394,6 +394,29 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
     }
     const uint32_t cur_cgen = (depth < 2) ? gpu.clut_row_gen[cy] : 0u;
 
+    // The list being drawn lost its textures in video memory (PsxHwSlot::stale): reuse the
+    // newest copy already uploaded instead of reading what has replaced them.
+    if (hold_textures_) {
+        int32_t best = -1;
+        uint32_t h2 = hash_tex_key(key_tpage, key_clut, tex_window);
+        for (uint32_t probe = 0; probe < kTexHashBuckets; ++probe) {
+            const int16_t idx = tex_hash_[h2];
+            if (idx < 0) break;
+            const TexEntry& e = tex_cache_[idx];
+            if (e.valid && e.tpage_key == key_tpage && e.clut == key_clut && e.tex_window == tex_window &&
+                (best < 0 || e.last_used > tex_cache_[best].last_used)) {
+                best = idx;
+            }
+            h2 = (h2 + 1u) & (kTexHashBuckets - 1u);
+        }
+        if (best >= 0) {
+            tex_cache_[best].last_used = ++use_counter_;
+            tex_cache_[best].last_frame_used = render_gen_;
+            stats.tex_hits++;
+            return best;
+        }
+    }
+
     int32_t hit_slot = -1;
     uint32_t h = hash_tex_key(key_tpage, key_clut, tex_window);
     for (uint32_t probe = 0; probe < kTexHashBuckets; ++probe) {
@@ -568,6 +591,7 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
     const bool is_24bit = (gpu.disp_mode & 0x10u) != 0;
     const uint32_t disp_slot = gpu.active_hw_slot_for_y(gpu.disp_start_y);
     PsxHwSlot& slot = gpu.hw_slots[disp_slot];
+    hold_textures_ = slot.stale;
 
     // 4:3 centered viewport inside 1280x720 (960x720 @ x=160)
     uint32_t vp_w = (disp_h_ * 4u) / 3u;
@@ -798,6 +822,21 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             }
 
 #if ENABLE_HD_UI_TEXTURES
+            if ((pr.flags & PSX_HW_BADGE) != 0u) { // button badge placed by native code
+                if (!hd_badges_ready_ || pr.clut >= 5u) return true;
+                PsxXenosVertex hv[3];
+                for (int i = 0; i < 3; ++i) {
+                    const PsxHwVert& pv = pr.v[i];
+                    const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                    const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                    const float bu = (float)((pr.clut + pv.u) * 48u) / 256.0f;
+                    const float bv = (float)pv.v * (48.0f / 64.0f);
+                    hv[i] = { nx, ny, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, bu, bv };
+                }
+                push_hd_tri(pr, kHdBadgeTexId, 5u, hv[0], hv[1], hv[2]);
+                stats.hd_badges++;
+                return true;
+            }
             if (gpu.hd_ui_active_mask != 0) {
                 int32_t hd_id = psx_hd_ui::match_prim(gpu.hd_ui_active_mask, pr);
                 if (hd_id >= 0 && ensure_hd_sheet((uint32_t)hd_id)) {
@@ -890,6 +929,26 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             return false;
         };
 
+        // Badges wait until the picture they belong to is complete: backgrounds are drawn as
+        // many tiles, and the tiles after the one holding the icon would cover part of it.
+        struct PendingBadge {
+            const PsxHwPrim* prim;
+            PsxXenosVertex q[4];
+        };
+        PendingBadge pending[8];
+        uint32_t pending_count = 0;
+        auto flush_badges = [&]() {
+#if ENABLE_HD_UI_TEXTURES
+            for (uint32_t i = 0; i < pending_count; ++i) {
+                const PendingBadge& b = pending[i];
+                push_hd_tri(*b.prim, kHdBadgeTexId, 5u, b.q[0], b.q[1], b.q[2]);
+                push_hd_tri(*b.prim, kHdBadgeTexId, 5u, b.q[1], b.q[2], b.q[3]);
+                stats.hd_badges++;
+            }
+#endif
+            pending_count = 0;
+        };
+
         auto maybe_emit_glossy_badges = [&](const PsxHwPrim& p0, const PsxHwPrim& p1) {
 #if ENABLE_HD_UI_TEXTURES && ENABLE_XBOX_BUTTON_TEXTURES
             if (!hd_badges_ready_ || gpu.btn_stamped_mask == 0) return;
@@ -939,6 +998,14 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     float by0 = (float)y0 + ((float)bp.by - 0.5f - (float)qy0) * sy_uv;
                     float bx1 = (float)x0 + ((float)bp.bx + 12.5f - (float)qx0) * sx_uv;
                     float by1 = (float)y0 + ((float)bp.by + 12.5f - (float)qy0) * sy_uv;
+                    // Round on screen whatever the pixel shape (640-wide screens have narrow
+                    // pixels); the right edge stays put so the label is not covered.
+                    if (psx_w > 320u) { // the labels sit closer together on these screens
+                        const float trim = (by1 - by0) * 0.06f;
+                        by0 += trim;
+                        by1 -= trim;
+                    }
+                    bx0 = bx1 - (by1 - by0) * 0.75f * (float)psx_w / (float)psx_h;
                     float nx0 = (bx0 - origin_x) * inv_w - 1.0f;
                     float nx1 = (bx1 - origin_x) * inv_w - 1.0f;
                     float ny0 = 1.0f - (by0 - origin_y) * inv_h;
@@ -951,9 +1018,7 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     PsxXenosVertex q1 = { nx1, ny0, 0.0f, 1.0f, cr, cg, cb, 1.0f, bu1, bv0 };
                     PsxXenosVertex q2 = { nx0, ny1, 0.0f, 1.0f, cr, cg, cb, 1.0f, bu0, bv1 };
                     PsxXenosVertex q3 = { nx1, ny1, 0.0f, 1.0f, cr, cg, cb, 1.0f, bu1, bv1 };
-                    push_hd_tri(p0, kHdBadgeTexId, 5u, q0, q1, q2);
-                    push_hd_tri(p0, kHdBadgeTexId, 5u, q1, q2, q3);
-                    stats.hd_badges++;
+                    if (pending_count < 8u) pending[pending_count++] = { &p0, { q0, q1, q2, q3 } };
                 }
             }
 #else
@@ -968,6 +1033,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 const int32_t fw = pr.sc_x2 - pr.sc_x1 + 1;
                 const int32_t fh = pr.sc_y2 - pr.sc_y1 + 1;
                 if (fw >= 256 && fh >= 200) continue;
+            }
+            if (pending_count != 0u && ((pr.flags & PSX_HW_TEXTURED) == 0u || pr.clut != pending[0].prim->clut)) {
+                flush_badges(); // the background is finished: whatever follows goes on top
             }
             bool hd0 = emit_ps1_prim(pr);
             if (!hd0 && pi + 1u < nprims) {
@@ -986,6 +1054,7 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 }
             }
         }
+        flush_badges();
 
         // Flush full-screen black clear first (bind vertex stream ONCE for the whole frame!)
         auto draw_indexed_range = [&](uint32_t first_vert, uint32_t vert_count) {

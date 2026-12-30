@@ -615,6 +615,7 @@ bool tenchu_main_hook(PsxContext& ctx, uint32_t addr) {
     if (tenchu_xa_main_hook(ctx, addr)) return true;
     if (tenchu_libcd_main_hook(ctx, addr)) return true;
     if (tenchu_pad_main_hook(ctx, addr)) return true;
+    if (addr == 0x800399F4u) return tenchu_briefing_hook(ctx);
 
     if (addr == 0x80064038u) {
         // GsSetWorkBase: redirect double-buffered 64 KB packet buffers into 1 MB slots in ext RAM.

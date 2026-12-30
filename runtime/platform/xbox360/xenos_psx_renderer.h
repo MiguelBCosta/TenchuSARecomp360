@@ -30,6 +30,8 @@ public:
     static constexpr uint32_t kFallbackW = 640;
     static constexpr uint32_t kFallbackH = 480;
     static constexpr uint32_t kRingBlocks = 4;
+    bool hold_textures_ = false; // drawing a list whose textures were overwritten
+
     static constexpr uint32_t kBlockBytes = 4u * 1024u * 1024u; // 4 MB/block: full-map draw distance + 3D items
 
     bool init(uint32_t disp_w, uint32_t disp_h);

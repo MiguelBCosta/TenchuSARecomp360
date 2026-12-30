@@ -727,8 +727,8 @@ void pal_present_gpu(PsxPal& pal, PsxGpu& gpu, uint32_t frame_idx) {
         gpu.disp_start_x == st->last_disp_x &&
         gpu.disp_start_y == st->last_disp_y &&
         gpu.disp_mode == st->last_disp_mode &&
-        // slot.stale: the textures of what is on screen are gone, so keep the picture as it is.
-        (slot.stale || (prim_count == st->last_prim_count && gpu.vram_gen == st->last_vram_gen));
+        prim_count == st->last_prim_count &&
+        gpu.vram_gen == st->last_vram_gen;
 
     PsxXenosStats hw_stats = st->last_hw_stats;
     if (unchanged_30hz) {

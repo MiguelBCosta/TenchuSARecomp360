@@ -16,6 +16,7 @@ HOOKED_FUNCS: dict[str, set[int]] = {
         0x8004EA84,  # XA play
         0x8004EBE8,  # XA stop
         0x8004E89C,  # XA per-frame update
+        0x800399F4,  # stage load, ends at the briefing (native_briefing.cpp)
         0x80028484,  # Enemy vision & Ki meter distance (double-safe above 25000)
         0x800290C8,  # Actor-to-target angle + 2D distance (double-safe)
         0x80029198,  # Find nearest active actor within max range (double-safe)

@@ -19,6 +19,7 @@ enum PsxHwPrimFlags : uint8_t {
     PSX_HW_RAW_TEX  = 1u << 2,
     PSX_HW_SEMI     = 1u << 3,
     PSX_HW_FILL     = 1u << 4, // GP0(0x02) unclipped fill rect
+    PSX_HW_BADGE    = 1u << 7, // Xbox button badge: clut = icon, u/v = quad corner (0 or 1)
     PSX_HW_PGXP     = 1u << 5, // vertex fx/fy/fz carry verified PGXP precision data
 };
 
