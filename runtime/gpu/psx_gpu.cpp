@@ -962,16 +962,23 @@ void PsxGpu::draw_line(int32_t x0, int32_t y0, uint32_t c0, int32_t x1, int32_t 
 void PsxGpu::dma_write(PsxContext& ctx, uint32_t madr, uint32_t bcr, uint32_t chcr) {
     uint32_t sync_mode = (chcr >> 9) & 3u;
     bool to_gpu = (chcr & 1u) != 0;
-    const uint32_t addr_mask = ctx.ext_ram_enabled ? 0x003FFFFCu : 0x001FFFFCu;
+    // DMA addresses translate exactly as CPU ones do: the 8 MB mirrors of the 2 MB RAM (the
+    // game's stack lives there) must not land in the extended packet memory.
+    const uint32_t addr_mask = 0x007FFFFCu;
+    auto at = [&](uint32_t a) {
+        uint32_t off = 0;
+        psx_ram_map(a & addr_mask, ctx.ext_ram_enabled, off);
+        return off;
+    };
 
     if (sync_mode == 2) { // Linked-list (Ordering Table)
         uint32_t addr = madr & addr_mask;
         int guard = 0;
         while (guard++ < 131072) {
-            uint32_t header = psx_le32_read(&ctx.ram[addr]);
+            uint32_t header = psx_le32_read(&ctx.ram[at(addr)]);
             uint32_t count = header >> 24;
             for (uint32_t i = 0; i < count; ++i) {
-                uint32_t waddr = (addr + 4u + i * 4u) & addr_mask;
+                uint32_t waddr = at(addr + 4u + i * 4u);
                 uint32_t w = psx_le32_read(&ctx.ram[waddr]);
                 write_gp0_addr(w, waddr);
             }
@@ -986,10 +993,10 @@ void PsxGpu::dma_write(PsxContext& ctx, uint32_t madr, uint32_t bcr, uint32_t ch
         uint32_t addr = madr & addr_mask;
         for (uint32_t i = 0; i < words; ++i) {
             if (to_gpu) {
-                write_gp0_addr(psx_le32_read(&ctx.ram[addr]), addr);
+                write_gp0_addr(psx_le32_read(&ctx.ram[at(addr)]), at(addr));
             } else {
-                psx_le32_write(&ctx.ram[addr], read_gpuread());
-                if (ctx.pgxp && ctx.pgxp->enabled) ctx.pgxp->on_ram_invalidate_word(addr >> 2);
+                psx_le32_write(&ctx.ram[at(addr)], read_gpuread());
+                if (ctx.pgxp && ctx.pgxp->enabled) ctx.pgxp->on_ram_invalidate_word(at(addr) >> 2);
             }
             addr = (addr + 4u) & addr_mask;
         }

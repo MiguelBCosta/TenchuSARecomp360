@@ -1118,6 +1118,18 @@ int main() {
         CHECK(small == 0 && large == 0, "Rumble: stops when the controller is not read for half a second");
     }
 
+    // GPU DMA from a RAM mirror (the game builds packets on its stack) with extended RAM on.
+    {
+        static PsxContext c;
+        static PsxGpu g;
+        g.reset();
+        c.ext_ram_enabled = true;
+        psx_write32(c, 0x807FFB88u, 0x01FFFFFFu);                       // one word, end of list
+        psx_write32(c, 0x807FFB8Cu, 0xE5000000u | (240u << 11) | 16u);  // set drawing offset
+        g.dma_write(c, 0x807FFB88u, 0u, 0x01000401u);
+        CHECK(g.draw_off_x == 16 && g.draw_off_y == 240, "GPU DMA follows the RAM mirror with extended RAM");
+    }
+
     if (g_failures == 0) {
         std::printf("ALL UNIT TESTS PASSED.\n");
         return 0;
