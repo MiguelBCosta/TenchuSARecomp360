@@ -1019,36 +1019,47 @@ void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb) {
         const uint16_t word = gpu.vram[(256u + (uint32_t)y) * PsxGpu::VRAM_W + 640u + (uint32_t)(x >> 2)];
         return clut[(word >> ((x & 3) * 4)) & 15u]; // 4-bit picture
     };
-    auto weight = [](float t) { // Catmull-Rom
-        t = std::fabs(t);
-        if (t < 1.0f) return 1.5f * t * t * t - 2.5f * t * t + 1.0f;
-        if (t < 2.0f) return -0.5f * t * t * t + 2.5f * t * t - 4.0f * t + 2.0f;
-        return 0.0f;
-    };
-    // The name: flat coloured lettering, so the enlarged coverage is tightened into a clean edge.
-    for (int py = 0; py < kNameRows * 4; ++py) {
-        const float sy = (py + 0.5f) / kScale - 0.5f;
-        for (int px = 0; px < 244 * 4; ++px) {
-            const float sx = (px + 0.5f) / kScale - 0.5f;
-            const int x0 = (int)std::floor(sx), y0 = (int)std::floor(sy);
-            float cover = 0.0f, solid = 0.0f, rgb[3] = {};
-            for (int dy = -1; dy <= 2; ++dy) {
-                for (int dx = -1; dx <= 2; ++dx) {
-                    const uint16_t t = texel(x0 + dx, y0 + dy);
-                    if (t == 0u) continue;
-                    const float w = weight(sx - (x0 + dx)) * weight(sy - (y0 + dy));
-                    cover += w;
-                    if (w <= 0.0f) continue;
-                    solid += w;
-                    for (int ch = 0; ch < 3; ++ch) rgb[ch] += w * (float)(((t >> (5 * ch)) & 31u) * 255u / 31u);
+    // The name is one flat colour; its darker edge pixels are the original anti-aliasing, so
+    // brightness is read as coverage. Its contour is then redrawn smooth at the high resolution.
+    float top = 0.0f;
+    for (int y = 0; y < kNameRows; ++y) {
+        for (int x = 0; x < 244; ++x) top = std::max(top, (float)((texel(x, y) >> 10) & 31u));
+    }
+    float ink[3] = {}, inked = 0.0f;
+    static float cover[kNameRows][244];
+    for (int y = 0; y < kNameRows; ++y) {
+        for (int x = 0; x < 244; ++x) {
+            const uint16_t t = texel(x, y);
+            const float blue = (float)((t >> 10) & 31u);
+            cover[y][x] = (t != 0u && top > 0.0f) ? blue / top : 0.0f;
+            if (cover[y][x] < 0.9f) continue;
+            for (int ch = 0; ch < 3; ++ch) ink[ch] += (float)(((t >> (5 * ch)) & 31u) * 255u / 31u);
+            inked += 1.0f;
+        }
+    }
+    if (inked > 0.0f) {
+        const uint32_t rgb = ((uint32_t)(ink[0] / inked) << 16) | ((uint32_t)(ink[1] / inked) << 8) |
+                             (uint32_t)(ink[2] / inked);
+        constexpr float kSpread = 0.40f, kLevel = 0.45f, kEdge = 0.07f;
+        for (int py = 0; py < kNameRows * 4; ++py) {
+            const float sy = (py + 0.5f) / kScale - 0.5f;
+            for (int px = 0; px < 244 * 4; ++px) {
+                const float sx = (px + 0.5f) / kScale - 0.5f;
+                const int x0 = (int)std::floor(sx), y0 = (int)std::floor(sy);
+                float sum = 0.0f, total = 0.0f;
+                for (int dy = -1; dy <= 2; ++dy) {
+                    for (int dx = -1; dx <= 2; ++dx) {
+                        const int x = x0 + dx, y = y0 + dy;
+                        const float d2 = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+                        const float w = std::exp(-d2 / (2.0f * kSpread * kSpread));
+                        total += w;
+                        if (x >= 0 && x < 244 && y >= 0 && y < kNameRows) sum += w * cover[y][x];
+                    }
                 }
+                float a = std::clamp((sum / total - (kLevel - kEdge)) / (2.0f * kEdge), 0.0f, 1.0f);
+                a = a * a * (3.0f - 2.0f * a);
+                if (a > 0.0f) out_argb[py * (int)kItemHelpW + px] = ((uint32_t)(a * 255.0f) << 24) | rgb;
             }
-            float a = std::clamp((cover - 0.3f) / 0.4f, 0.0f, 1.0f);
-            a = a * a * (3.0f - 2.0f * a);
-            if (a <= 0.0f || solid <= 0.0f) continue;
-            out_argb[py * (int)kItemHelpW + px] =
-                ((uint32_t)(a * 255.0f) << 24) | ((uint32_t)(rgb[0] / solid) << 16) |
-                ((uint32_t)(rgb[1] / solid) << 8) | (uint32_t)(rgb[2] / solid);
         }
     }
 
