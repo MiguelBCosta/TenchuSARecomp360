@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <vector>
 #if TENCHU_MOD_HD_TEXT
 #include "hd_name_font.h"
 #endif
@@ -999,10 +1000,9 @@ static constexpr ItemHelp kItemHelp[kItemHelpCount] = {
 };
 
 // Capitals only: a larger one opens each word, smaller ones follow, as in the original lettering.
-static void draw_item_name(uint32_t* out_argb, const char* name, float left, float right, float baseline,
+static void draw_item_name(Canvas& c, const char* name, float left, float right, float baseline,
                            float cap, uint32_t colour) {
     using hd_name_font::kGlyphs;
-    Canvas c{ out_argb, (int32_t)kItemHelpW, (int32_t)kItemHelpH };
     const float big = cap / (float)-kGlyphs['H' - hd_name_font::kFirst].by;
     constexpr float kSmall = 0.78f;
     auto glyph = [](char ch) -> const hd_ui_atlas::Glyph& {
@@ -1029,7 +1029,7 @@ static void draw_item_name(uint32_t* out_argb, const char* name, float left, flo
         if (g.w > 0 && g.h > 0 && (uint32_t)g.w * g.h <= sizeof(g_glyph_buf)) {
             decode_packbits(hd_name_font::kBlob, g.off, (uint32_t)g.w * g.h, g_glyph_buf);
             draw_glyph_scaled(c, g_glyph_buf, g.w, g.h, pen + g.bx * size * fit, baseline + g.by * size,
-                              size * fit, size, colour, 1.0f, 0, (int32_t)kItemHelpW);
+                              size * fit, size, colour, 1.0f, 0, c.w);
         }
         pen += g.adv * size * fit;
         start = (*p == ' ' || *p == '-');
@@ -1090,7 +1090,8 @@ void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb) {
     if (*name && inked > 0.0f && baseline > y0) {
         const uint32_t colour = 0xFF000000u | ((uint32_t)(ink[0] / inked) << 16) |
                                 ((uint32_t)(ink[1] / inked) << 8) | (uint32_t)(ink[2] / inked);
-        draw_item_name(out_argb, name, x0 * kScale, x1 * kScale, baseline * kScale, (baseline - y0) * kScale, colour);
+        Canvas names{ out_argb, (int32_t)kItemHelpW, (int32_t)kItemHelpH };
+        draw_item_name(names, name, x0 * kScale, x1 * kScale, baseline * kScale, (baseline - y0) * kScale, colour);
     }
 
     const ItemHelp& item = kItemHelp[index];
@@ -1104,6 +1105,214 @@ void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb) {
     const float scale_x = std::min(scale_y * 1.15f, (item.right - item.x) * kScale / advance);
     draw_text_pass(c, FONT_SERIF, item.text, item.x * kScale, 28.0f * kScale, scale_x, scale_y, 0xFFFFFFFFu, 1.0f,
                    0, (int32_t)kItemHelpW, 0);
+}
+// ---------------------------------------------------------------------------
+// Mod: HD menu words and digits
+// ---------------------------------------------------------------------------
+struct ScreenWord {
+    const char* text;
+    int x0, y0, x1, y1; // where to look for the original lettering, in 320x240 picture pixels
+    int level;          // pixels brighter than this belong to it
+    int grow;           // pixels around it (edges, shadow) erased too
+};
+struct ScreenText {
+    uint32_t vram_x, vram_y, clut_x, clut_y; // the 8-bit picture and its palette
+    uint32_t check_x, check_y, check_w, check_h, hash; // words and rows that identify it
+    int dy;                                   // vertical offset of the word boxes
+    const ScreenWord* words;
+    uint32_t count;
+};
+
+static constexpr ScreenWord kItemWords[] = {
+    { "Items", 122, 27, 194, 52, 150, 1 },   { "Remaining", 104, 62, 184, 83, 135, 1 },
+    { "Add", 22, 214, 47, 229, 70, 1 },      { "Remove", 58, 214, 103, 229, 70, 1 },
+    { "Start", 115, 214, 148, 229, 70, 1 },
+};
+static constexpr ScreenWord kCharacterWords[] = {
+    { "Rikimaru", 20, 190, 117, 209, 62, 2 }, { "Ayame", 218, 189, 293, 209, 70, 2 },
+    { "Select", 120, 213, 156, 231, 70, 1 },  { "Cancel", 169, 213, 208, 231, 70, 1 },
+};
+static constexpr ScreenText kScreens[] = {
+    { 704u, 256u, 704u, 496u, 54u, 65u, 36u, 15u, 0x8C028D1Eu, 0, kItemWords, 5u },  // @95_SEL_ITEM
+    { 704u, 256u, 320u, 511u, 54u, 73u, 36u, 15u, 0x3C145B97u, 8, kItemWords, 5u },  // @95_ITEMSELE
+    { 512u, 0u, 320u, 241u, 10u, 192u, 48u, 15u, 0x7D6475DEu, 0, kCharacterWords, 4u }, // @139_PLAY_E
+};
+
+static uint32_t hash_vram(const PsxGpu& gpu, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    uint32_t hash = 2166136261u;
+    for (uint32_t r = y; r < y + h; ++r) {
+        const uint16_t* row = &gpu.vram[r * PsxGpu::VRAM_W + x];
+        for (uint32_t i = 0; i < w; ++i) {
+            hash = (hash ^ (row[i] & 0xFFu)) * 16777619u;
+            hash = (hash ^ (row[i] >> 8)) * 16777619u;
+        }
+    }
+    return hash;
+}
+
+const ScreenText* find_screen_text(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y) {
+    for (const ScreenText& s : kScreens) {
+        if (s.vram_x == vram_x && s.vram_y == vram_y &&
+            hash_vram(gpu, s.vram_x + s.check_x, s.vram_y + s.check_y, s.check_w, s.check_h) == s.hash) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+bool screen_text_is(const ScreenText& s, uint32_t vram_x, uint32_t vram_y, uint16_t clut) {
+    return s.vram_x == vram_x && s.vram_y == vram_y && clut == (uint16_t)((s.clut_y << 6) | (s.clut_x >> 4));
+}
+
+// Draws `text` as coverage (white on a clear buffer) and then paints it with `colour_of(row)`
+// over the canvas, with a dark shadow below and to the right.
+template <typename ColourOf>
+static void paint_word(Canvas& c, const char* text, float left, float right, float baseline, float cap,
+                       float shadow, ColourOf colour_of) {
+    static std::vector<uint32_t> ink;
+    ink.assign((size_t)c.w * c.h, 0u);
+    Canvas mask{ ink.data(), c.w, c.h };
+    draw_item_name(mask, text, left, right, baseline, cap, 0xFFFFFFFFu);
+    const int y0 = std::max(0, (int)(baseline - cap * 1.5f)), y1 = std::min((int)c.h, (int)(baseline + cap * 0.5f));
+    const int x0 = std::max(0, (int)left - 16), x1 = std::min((int)c.w, (int)right + 16);
+    const int off = (int)shadow;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int y = y0; y < y1; ++y) {
+            const uint32_t rgb = pass == 0 ? 0x101010u : colour_of(y);
+            for (int x = x0; x < x1; ++x) {
+                const int sx = pass == 0 ? x - off : x, sy = pass == 0 ? y - off : y;
+                if (sx < 0 || sy < 0) continue;
+                const uint8_t a = (uint8_t)(ink[(size_t)sy * c.w + sx] >> 24);
+                if (a) blend_pixel_over(c, x, y, (rgb >> 16) & 255u, (rgb >> 8) & 255u, rgb & 255u, a);
+            }
+        }
+    }
+}
+
+void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb) {
+    constexpr float kZoom = (float)kBriefingW / 320.0f;
+    std::memset(out_argb, 0, (size_t)kBriefingW * kBriefingTexH * sizeof(uint32_t));
+    Canvas c{ out_argb, (int32_t)kBriefingW, (int32_t)kBriefingTexH };
+    const uint16_t* clut = &gpu.vram[screen.clut_y * PsxGpu::VRAM_W + screen.clut_x];
+    auto texel = [&](int x, int y, int ch) {
+        const uint16_t word = gpu.vram[(screen.vram_y + (uint32_t)y) * PsxGpu::VRAM_W + screen.vram_x + (uint32_t)(x >> 1)];
+        const uint16_t t = clut[(x & 1) ? (word >> 8) : (word & 0xFFu)];
+        return (int)(((t >> (5 * ch)) & 31u) * 255u / 31u);
+    };
+    for (uint32_t wi = 0; wi < screen.count; ++wi) {
+        const ScreenWord& word = screen.words[wi];
+        const int bx = word.x0, by = word.y0 + screen.dy, bw = word.x1 - word.x0, bh = word.y1 - word.y0;
+        std::vector<uint8_t> letter((size_t)bw * bh, 0), erase((size_t)bw * bh, 0);
+        std::vector<float> fill((size_t)bw * bh * 3, 0.0f);
+        int lx0 = bw, lx1 = 0, ly0 = bh, ly1 = 0;
+        for (int y = 0; y < bh; ++y) {
+            for (int x = 0; x < bw; ++x) {
+                const int lum = std::max({ texel(bx + x, by + y, 0), texel(bx + x, by + y, 1), texel(bx + x, by + y, 2) });
+                for (int ch = 0; ch < 3; ++ch) fill[(y * bw + x) * 3 + ch] = (float)texel(bx + x, by + y, ch);
+                if (lum <= word.level) continue;
+                letter[y * bw + x] = 1;
+                lx0 = std::min(lx0, x); lx1 = std::max(lx1, x + 1);
+                ly0 = std::min(ly0, y); ly1 = std::max(ly1, y + 1);
+                for (int dy = -word.grow; dy <= word.grow; ++dy) {
+                    for (int dx = -word.grow; dx <= word.grow; ++dx) {
+                        if (x + dx >= 0 && x + dx < bw && y + dy >= 0 && y + dy < bh) erase[(y + dy) * bw + x + dx] = 1;
+                    }
+                }
+            }
+        }
+        if (lx1 <= lx0) continue;
+        // Rebuild what was under the letters from the pixels around them.
+        std::vector<uint8_t> known((size_t)bw * bh);
+        for (size_t i = 0; i < known.size(); ++i) known[i] = erase[i] ? 0 : 1;
+        for (int pass = 0; pass < 64; ++pass) {
+            std::vector<uint8_t> next = known;
+            for (int y = 0; y < bh; ++y) {
+                for (int x = 0; x < bw; ++x) {
+                    if (!erase[y * bw + x]) continue;
+                    float sum[3] = {}; int n = 0;
+                    const int near[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                    for (const auto& d : near) {
+                        const int xx = x + d[0], yy = y + d[1];
+                        if (xx < 0 || yy < 0 || xx >= bw || yy >= bh || !known[yy * bw + xx]) continue;
+                        for (int ch = 0; ch < 3; ++ch) sum[ch] += fill[(yy * bw + xx) * 3 + ch];
+                        ++n;
+                    }
+                    if (!n) continue;
+                    for (int ch = 0; ch < 3; ++ch) fill[(y * bw + x) * 3 + ch] = sum[ch] / (float)n;
+                    next[y * bw + x] = 1;
+                }
+            }
+            known.swap(next);
+        }
+        for (int y = 0; y < bh; ++y) {
+            for (int x = 0; x < bw; ++x) {
+                if (!erase[y * bw + x]) continue;
+                const float* f = &fill[(y * bw + x) * 3];
+                const uint32_t argb = 0xFF000000u | ((uint32_t)f[0] << 16) | ((uint32_t)f[1] << 8) | (uint32_t)f[2];
+                for (int py = (int)((by + y) * kZoom); py < (int)((by + y + 1) * kZoom); ++py) {
+                    for (int px = (int)((bx + x) * kZoom); px < (int)((bx + x + 1) * kZoom); ++px) {
+                        out_argb[py * (int)kBriefingW + px] = argb;
+                    }
+                }
+            }
+        }
+        // Colour of each row of the original lettering (its brighter half), for the gradient.
+        std::vector<uint32_t> tint((size_t)bh, 0u);
+        for (int y = ly0; y < ly1; ++y) {
+            int best = 0;
+            for (int x = lx0; x < lx1; ++x) {
+                if (letter[y * bw + x]) best = std::max(best, texel(bx + x, by + y, 0) + texel(bx + x, by + y, 1) + texel(bx + x, by + y, 2));
+            }
+            int sum[3] = {}, n = 0;
+            for (int x = lx0; x < lx1; ++x) {
+                if (!letter[y * bw + x] ||
+                    (texel(bx + x, by + y, 0) + texel(bx + x, by + y, 1) + texel(bx + x, by + y, 2)) * 4 < best * 3) continue;
+                for (int ch = 0; ch < 3; ++ch) sum[ch] += texel(bx + x, by + y, ch);
+                ++n;
+            }
+            tint[y] = n ? ((uint32_t)(sum[0] / n) << 16) | ((uint32_t)(sum[1] / n) << 8) | (uint32_t)(sum[2] / n)
+                        : (y > ly0 ? tint[y - 1] : 0xC0C0C0u);
+        }
+        paint_word(c, word.text, (bx + lx0) * kZoom, (bx + lx1) * kZoom, (by + ly1) * kZoom, (ly1 - ly0) * kZoom,
+                   kZoom, [&](int py) {
+                       const int y = std::clamp((int)(py / kZoom) - by, ly0, ly1 - 1);
+                       return tint[y];
+                   });
+    }
+}
+
+bool digits_loaded(const PsxGpu& gpu) { return hash_vram(gpu, 384u, 360u, 39u, 12u) == 0x4D90A42Bu; }
+
+void synthesize_digits(const PsxGpu& gpu, uint32_t* out_argb) {
+    std::memset(out_argb, 0, (size_t)kDigitsW * kDigitsH * sizeof(uint32_t));
+    Canvas c{ out_argb, (int32_t)kDigitsW, (int32_t)kDigitsH };
+    const uint16_t* clut = &gpu.vram[373u * PsxGpu::VRAM_W + 384u];
+    static const char kChars[] = "0123456789-:/";
+    for (int i = 0; i < 13; ++i) {
+        int x0 = 12, x1 = 0, y0 = 12, y1 = 0, best = 0;
+        uint32_t rgb = 0xC8C8C8u;
+        for (int y = 0; y < 12; ++y) {
+            for (int x = 0; x < 12; ++x) {
+                const int px = i * 12 + x;
+                const uint16_t word = gpu.vram[(360u + (uint32_t)y) * PsxGpu::VRAM_W + 384u + (uint32_t)(px >> 2)];
+                const uint16_t t = clut[(word >> ((px & 3) * 4)) & 15u];
+                if (!t) continue;
+                const int r = (t & 31) * 255 / 31, g = ((t >> 5) & 31) * 255 / 31, b = ((t >> 10) & 31) * 255 / 31;
+                if (r + g + b < 250) continue; // the dark edge of the original
+                x0 = std::min(x0, x); x1 = std::max(x1, x + 1);
+                y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
+                if (r + g + b > best) { best = r + g + b; rgb = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b; }
+            }
+        }
+        if (x1 <= x0) continue;
+        const char text[2] = { kChars[i], 0 };
+        const float left = (i * 12 + x0) * 4.0f, right = (i * 12 + x1) * 4.0f;
+        if (i < 10) {
+            paint_word(c, text, left, right, y1 * 4.0f, (y1 - y0) * 4.0f, 3.0f, [&](int) { return rgb; });
+        } else { // punctuation: its height says nothing about the capitals, use the digits'
+            paint_word(c, text, left, right, 11.0f * 4.0f, 9.0f * 4.0f, 3.0f, [&](int) { return rgb; });
+        }
+    }
 }
 #endif
 

@@ -82,6 +82,17 @@ static constexpr uint32_t kBriefingW = 1024u, kBriefingH = 768u, kBriefingTexH =
 static constexpr uint32_t kItemHelpCount = 21u, kItemHelpW = 1024u, kItemHelpH = 128u;
 int find_item_help(const PsxGpu& gpu); // the description in video memory, or -1
 void synthesize_item_help(const PsxGpu& gpu, int index, uint32_t* out_argb);
+// Words painted into menu backgrounds (item and character selection). The overlay is a
+// transparent picture: it only covers the original lettering and writes it again.
+struct ScreenText;
+const ScreenText* find_screen_text(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y);
+bool screen_text_is(const ScreenText& screen, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
+// Texture of kBriefingW x kBriefingTexH; the picture is its top kBriefingH rows.
+void synthesize_screen_text(const PsxGpu& gpu, const ScreenText& screen, uint32_t* out_argb);
+// The menu digits "0123456789-:/" (@95_NUMBER.TIM, 12x12 cells at VRAM (384,360)).
+static constexpr uint32_t kDigitsW = 1024u, kDigitsH = 64u;
+bool digits_loaded(const PsxGpu& gpu);
+void synthesize_digits(const PsxGpu& gpu, uint32_t* out_argb);
 // Prompt strip, at kPromptRow of the texture; its size in PS1 screen pixels.
 static constexpr uint32_t kPromptRow = 800u, kPromptW = 117u, kPromptH = 13u;
 void synthesize_briefing(const PsxGpu& gpu, const Briefing& briefing, uint32_t* out_argb);

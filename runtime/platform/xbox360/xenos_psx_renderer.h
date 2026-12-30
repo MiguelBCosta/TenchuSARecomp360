@@ -112,6 +112,17 @@ private:
 #if TENCHU_MOD_HD_TEXT
     bool ensure_briefing(const PsxGpu& gpu);
     int ensure_item_help(const PsxGpu& gpu); // index of the description on screen, or -1
+    bool ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y, uint16_t clut);
+    bool ensure_digits(const PsxGpu& gpu);
+    XsdkTexture screen_tex_ = {};
+    bool screen_tex_ready_ = false;
+    uint32_t screen_gen_ = 0;
+    const psx_hd_ui::ScreenText* screen_shown_ = nullptr;
+    const psx_hd_ui::ScreenText* screen_built_ = nullptr;
+    XsdkTexture digits_tex_ = {};
+    bool digits_ready_ = false;
+    bool digits_shown_ = false;
+    uint32_t digits_gen_ = 0;
     XsdkTexture item_tex_[psx_hd_ui::kItemHelpCount] = {};
     bool item_ready_[psx_hd_ui::kItemHelpCount] = {};
     uint32_t item_gen_ = 0;

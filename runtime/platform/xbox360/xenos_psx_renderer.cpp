@@ -27,7 +27,9 @@ static constexpr uint32_t kMaxBatches = 8192;
 static constexpr int32_t kHdTexBase = 1000;
 static constexpr int32_t kHdBadgeTexId = kHdTexBase + (int32_t)psx_hd_ui::kSheetCount;
 static constexpr int32_t kHdBriefingTexId = kHdBadgeTexId + 1;
-static constexpr int32_t kHdItemTexId = kHdBriefingTexId + 1; // one per item description
+static constexpr int32_t kHdScreenTexId = kHdBriefingTexId + 1; // menu words
+static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
+static constexpr int32_t kHdItemTexId = kHdDigitsTexId + 1; // one per item description
 
 struct DrawBatch {
     uint32_t first_vert;
@@ -338,6 +340,15 @@ void XenosPsxRenderer::shutdown() {
             item_ready_[i] = false;
         }
     }
+    if (screen_tex_ready_) {
+        xsdk_texture_free(&screen_tex_);
+        screen_tex_ready_ = false;
+        screen_built_ = nullptr;
+    }
+    if (digits_ready_) {
+        xsdk_texture_free(&digits_tex_);
+        digits_ready_ = false;
+    }
     if (briefing_tex_ready_) {
         xsdk_texture_free(&briefing_tex_);
         briefing_tex_ready_ = false;
@@ -531,6 +542,49 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
 }
 
 #if TENCHU_MOD_HD_TEXT
+bool XenosPsxRenderer::ensure_screen_words(const PsxGpu& gpu, uint32_t vram_x, uint32_t vram_y, uint16_t clut) {
+    // While an old list is redrawn (hold_textures_) video memory may hold something else.
+    if (!hold_textures_ && screen_gen_ != gpu.vram_gen) {
+        screen_gen_ = gpu.vram_gen;
+        screen_shown_ = psx_hd_ui::find_screen_text(gpu, 704u, 256u);
+        if (!screen_shown_) screen_shown_ = psx_hd_ui::find_screen_text(gpu, 512u, 0u);
+        if (screen_shown_ && screen_shown_ != screen_built_) {
+            if (!screen_tex_ready_) {
+                if (!NT_SUCCESS(xsdk_texture_create(&screen_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kBriefingW,
+                                                    psx_hd_ui::kBriefingTexH, 1, true))) {
+                    screen_shown_ = nullptr;
+                    return false;
+                }
+                screen_tex_ready_ = true;
+            }
+            std::vector<uint32_t> stage(psx_hd_ui::kBriefingW * psx_hd_ui::kBriefingTexH);
+            psx_hd_ui::synthesize_screen_text(gpu, *screen_shown_, stage.data());
+            xsdk_texture_upload(&screen_tex_, 0, stage.data(), psx_hd_ui::kBriefingW * 4u);
+            xsdk_gpu_invalidate(screen_tex_.address, screen_tex_.size_bytes);
+            screen_built_ = screen_shown_;
+        }
+    }
+    return screen_shown_ && psx_hd_ui::screen_text_is(*screen_shown_, vram_x, vram_y, clut);
+}
+
+bool XenosPsxRenderer::ensure_digits(const PsxGpu& gpu) {
+    if (hold_textures_ || digits_gen_ == gpu.vram_gen) return digits_shown_;
+    digits_gen_ = gpu.vram_gen;
+    digits_shown_ = psx_hd_ui::digits_loaded(gpu);
+    if (digits_shown_ && !digits_ready_) {
+        if (!NT_SUCCESS(xsdk_texture_create(&digits_tex_, XSDK_FORMAT_A8R8G8B8, psx_hd_ui::kDigitsW,
+                                            psx_hd_ui::kDigitsH, 1, true))) {
+            return digits_shown_ = false;
+        }
+        std::vector<uint32_t> stage(psx_hd_ui::kDigitsW * psx_hd_ui::kDigitsH);
+        psx_hd_ui::synthesize_digits(gpu, stage.data());
+        xsdk_texture_upload(&digits_tex_, 0, stage.data(), psx_hd_ui::kDigitsW * 4u);
+        xsdk_gpu_invalidate(digits_tex_.address, digits_tex_.size_bytes);
+        digits_ready_ = true;
+    }
+    return digits_shown_;
+}
+
 int XenosPsxRenderer::ensure_item_help(const PsxGpu& gpu) {
     // While an old list is redrawn (hold_textures_) video memory may hold something else.
     if (hold_textures_ || item_gen_ == gpu.vram_gen) return item_shown_;
@@ -942,6 +996,27 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     return true;
                 }
             }
+            // Menu digits (4-bit sheet at (384,360), palette at (384,373)).
+            if ((pr.tpage & 0x19Fu) == 0x16u && pr.clut == (uint16_t)((373u << 6) | (384u >> 4))) {
+                bool inside = true;
+                for (int i = 0; i < 3; ++i) inside = inside && pr.v[i].u <= 156 && pr.v[i].v >= 104 && pr.v[i].v <= 116;
+                if (inside && ensure_digits(gpu)) {
+                    PsxXenosVertex hv[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const PsxHwVert& pv = pr.v[i];
+                        const float nx = ((float)pv.x - origin_x) * inv_w - 1.0f;
+                        const float ny = 1.0f - ((float)pv.y - origin_y) * inv_h;
+                        const float cr = raw_tex ? 1.0f : (float)pv.r * (1.0f / 128.0f);
+                        const float cg = raw_tex ? 1.0f : (float)pv.g * (1.0f / 128.0f);
+                        const float cb = raw_tex ? 1.0f : (float)pv.b * (1.0f / 128.0f);
+                        hv[i] = { nx, ny, 0.0f, 1.0f, cr, cg, cb, 1.0f, (float)pv.u * 4.0f / (float)psx_hd_ui::kDigitsW,
+                                  (float)(pv.v - 104) * 4.0f / (float)psx_hd_ui::kDigitsH };
+                    }
+                    push_hd_tri(pr, kHdDigitsTexId, 5u, hv[0], hv[1], hv[2]);
+                    stats.hd_prims++;
+                    return true;
+                }
+            }
             // Item description picture, 4-bit at (640,256) with its palette at (640,306).
             if ((pr.tpage & 0x19Fu) == 0x1Au && pr.clut == (uint16_t)((306u << 6) | (640u >> 4))) {
                 int ix[3], iy[3];
@@ -1081,6 +1156,42 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             pending_count = 0;
         };
 
+#if TENCHU_MOD_HD_TEXT
+        // Menu words painted into a background are written again once all its tiles are down.
+        const PsxHwPrim* words_prim = nullptr;
+        PsxXenosVertex words_quad[4];
+        auto flush_words = [&]() {
+            if (!words_prim) return;
+            push_hd_tri(*words_prim, kHdScreenTexId, 5u, words_quad[0], words_quad[1], words_quad[2]);
+            push_hd_tri(*words_prim, kHdScreenTexId, 5u, words_quad[1], words_quad[3], words_quad[2]);
+            stats.hd_prims++;
+            words_prim = nullptr;
+        };
+        auto note_background = [&](const PsxHwPrim& pr) {
+            if (words_prim || (pr.flags & PSX_HW_TEXTURED) == 0u || ((pr.tpage >> 7) & 3u) != 1u) return;
+            // Which picture does this tile come from? (top-left vertex, in VRAM words/rows)
+            const uint32_t px = (uint32_t)(pr.tpage & 15u) * 64u, py = (uint32_t)((pr.tpage >> 4) & 1u) * 256u;
+            const uint32_t vx = px + pr.v[0].u / 2u;
+            const uint32_t bg_x = (vx >= 704u && vx < 864u && py == 256u) ? 704u
+                                  : (vx >= 512u && vx < 672u && py == 0u) ? 512u : 0u;
+            if (!bg_x || !ensure_screen_words(gpu, bg_x, py, pr.clut)) return;
+            // The background is drawn 1:1, so one vertex places the whole picture.
+            const float ox = (float)pr.v[0].x - (float)((int)(px - bg_x) * 2 + pr.v[0].u);
+            const float oy = (float)pr.v[0].y - (float)pr.v[0].v;
+            const bool raw = (pr.flags & PSX_HW_RAW_TEX) != 0;
+            const float cr = raw ? 1.0f : (float)pr.v[0].r * (1.0f / 128.0f);
+            const float cg = raw ? 1.0f : (float)pr.v[0].g * (1.0f / 128.0f);
+            const float cb = raw ? 1.0f : (float)pr.v[0].b * (1.0f / 128.0f);
+            const float vmax = (float)psx_hd_ui::kBriefingH / (float)psx_hd_ui::kBriefingTexH;
+            for (int i = 0; i < 4; ++i) {
+                const float x = ox + ((i & 1) ? 320.0f : 0.0f), y = oy + ((i & 2) ? 240.0f : 0.0f);
+                words_quad[i] = { (x - origin_x) * inv_w - 1.0f, 1.0f - (y - origin_y) * inv_h, 0.0f, 1.0f, cr, cg, cb,
+                                  1.0f, (i & 1) ? 1.0f : 0.0f, (i & 2) ? vmax : 0.0f };
+            }
+            words_prim = &pr;
+        };
+#endif
+
         auto maybe_emit_glossy_badges = [&](const PsxHwPrim& p0, const PsxHwPrim& p1) {
 #if ENABLE_HD_UI_TEXTURES && ENABLE_XBOX_BUTTON_TEXTURES
             if (!hd_badges_ready_ || gpu.btn_stamped_mask == 0) return;
@@ -1166,6 +1277,10 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 const int32_t fh = pr.sc_y2 - pr.sc_y1 + 1;
                 if (fw >= 256 && fh >= 200) continue;
             }
+#if TENCHU_MOD_HD_TEXT
+            if (words_prim && ((pr.flags & PSX_HW_TEXTURED) == 0u || pr.clut != words_prim->clut)) flush_words();
+            note_background(pr);
+#endif
             if (pending_count != 0u && ((pr.flags & PSX_HW_TEXTURED) == 0u || pr.clut != pending[0].prim->clut)) {
                 flush_badges(); // the background is finished: whatever follows goes on top
             }
@@ -1189,6 +1304,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             }
         }
         flush_badges();
+#if TENCHU_MOD_HD_TEXT
+        flush_words();
+#endif
 
         // Flush full-screen black clear first (bind vertex stream ONCE for the whole frame!)
         auto draw_indexed_range = [&](uint32_t first_vert, uint32_t vert_count) {
@@ -1257,6 +1375,10 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
 #if TENCHU_MOD_HD_TEXT
                 } else if (b.tex_idx >= kHdItemTexId) {
                     xsdk_gpu_set_texture(0, &item_tex_[b.tex_idx - kHdItemTexId], &sampler_linear_);
+                } else if (b.tex_idx == kHdScreenTexId) {
+                    xsdk_gpu_set_texture(0, &screen_tex_, &sampler_linear_);
+                } else if (b.tex_idx == kHdDigitsTexId) {
+                    xsdk_gpu_set_texture(0, &digits_tex_, &sampler_linear_);
                 } else if (b.tex_idx == kHdBriefingTexId) {
                     xsdk_gpu_set_texture(0, &briefing_tex_, &sampler_linear_);
 #endif
