@@ -231,11 +231,14 @@ void normal_from_picture(const uint32_t* argb, int w, int h, float relief, std::
         }
     }
     float strength = 1.6f, shine = 0.10f, keep_x = 1.0f, keep_y = 1.0f;
+    // The distances below are in texels of a PS1 picture. A larger replacement spreads the same
+    // features over more texels, so they are measured in proportion and their slopes made up.
+    const int big = (w > h ? w : h) > 64 ? (w > h ? w : h) / 64 : 1;
     Plane shape;
     if (material == Material::Stone) {
         // the faces of the stones stay even; what is darker than its surroundings is a joint
-        shape = blur(height, 1, 1);
-        const Plane around = blur(height, 4 * scale, 4 * scale);
+        shape = blur(height, big, big);
+        const Plane around = blur(height, 4 * scale * big, 4 * scale * big);
         for (size_t i = 0; i < shape.v.size(); ++i) {
             const float joint = around.v[i] - shape.v[i];
             if (joint > 0.02f) shape.v[i] -= (joint - 0.02f) * 1.4f;
@@ -246,8 +249,8 @@ void normal_from_picture(const uint32_t* argb, int w, int h, float relief, std::
         float across, down;
         grain(argb, w, h, across, down);
         const bool vertical = across > down; // boards standing up change across the picture
-        shape = blur(height, vertical ? 0 : 3 * scale, vertical ? 3 * scale : 0); // follow the grain
-        const Plane around = blur(shape, vertical ? 3 * scale : 0, vertical ? 0 : 3 * scale);
+        shape = blur(height, vertical ? 0 : 3 * scale * big, vertical ? 3 * scale * big : 0); // follow the grain
+        const Plane around = blur(shape, vertical ? 3 * scale * big : 0, vertical ? 0 : 3 * scale * big);
         for (size_t i = 0; i < shape.v.size(); ++i) {
             const float gap = around.v[i] - shape.v[i];
             if (gap > 0.008f) shape.v[i] -= (gap - 0.008f) * 3.5f; // the seams between boards
@@ -256,15 +259,15 @@ void normal_from_picture(const uint32_t* argb, int w, int h, float relief, std::
         shine = 0.45f;
         (vertical ? keep_y : keep_x) = 0.25f;
     } else if (material == Material::Ground) {
-        shape = blur(height, 1, 1);
+        shape = blur(height, big, big);
         strength = 2.4f;
         shine = 0.06f;
     } else {
-        shape = blur(height, 2, 2);
+        shape = blur(height, 2 * big, 2 * big);
         strength = 0.6f;
         shine = 0.05f;
     }
-    strength *= relief * (float)scale;
+    strength *= relief * (float)(scale * big);
     out.resize((size_t)out_w * out_h);
     for (int y = 0; y < out_h; ++y) {
         for (int x = 0; x < out_w; ++x) {
