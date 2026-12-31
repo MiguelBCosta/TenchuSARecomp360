@@ -33,8 +33,10 @@ static constexpr int32_t kHdDigitsTexId = kHdScreenTexId + 1;
 static constexpr int32_t kHdHeadingTexId = kHdDigitsTexId + 1;
 static constexpr int32_t kHdBeamTexId = kHdHeadingTexId + 1;
 static constexpr int32_t kHdCustomBgTexId = kHdBeamTexId + 1; // two: replacement backgrounds in mods/
+#if TENCHU_MOD_HD_TEXT // the counts only exist with the mod
 static constexpr int32_t kHdStageTexId = kHdCustomBgTexId + psx_hd_ui::kBackgroundCount; // stage selection pictures
 static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kStageArtCount; // one per item description
+#endif
 
 struct DrawBatch {
     uint32_t first_vert;
