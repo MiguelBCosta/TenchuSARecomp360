@@ -77,6 +77,7 @@ Compile com `--pbr` (liga junto a troca de texturas). É um **teste**, não um P
 
 - **Lanternas:** posições em `mods/pbr/luzes.txt` (`x y z raio`, em unidades do jogo, y para baixo). O arquivo que acompanha o projeto (`assets/pbr/luzes.txt`) é da **fase 1**; nas outras fases só o luar atua.
 - **Ajustes:** `mods/pbr/ajustes.txt` (modelo em `assets/pbr`) muda luz ambiente, cor e força das lanternas e do luar e o alcance, **com o jogo rodando**; o relevo e o brilho valem ao abrir o jogo.
+- **Chama:** as lanternas tremulam (`chama` no `ajustes.txt`; 0 deixa a luz parada).
 - **Mapas de normal:** gerados automaticamente. O material é estimado pelas cores e pelo veio: pedra ganha juntas fundas, madeira ganha veio e frestas, reboco e papel ficam quase lisos. Para usar o seu, salve `mods/pbr/<desenho>_n.tga`, com o nome da primeira parte da textura capturada.
 - **Limites:** sem sombras; as normais do cenário são por triângulo; personagens e peças pequenas não recebem a luz. Não testado num console.
 

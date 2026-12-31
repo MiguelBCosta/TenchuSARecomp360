@@ -31,10 +31,11 @@ struct Settings {
     float range = 1.3f;  // multiplies the reach of every lantern
     float relief = 1.0f; // multiplies the depth of the normal maps
     float shine = 1.0f;  // multiplies the highlights
+    float flame = 1.0f;  // how much the lanterns flicker (0: steady)
 };
 
 // Lines "name value [value value]": ambiente, lanterna, lua (three colours), alcance, relevo,
-// brilho (one number). Missing lines keep their values; '#' starts a comment.
+// brilho, chama (one number). Missing lines keep their values; '#' starts a comment.
 bool load_settings(const char* path, Settings& out);
 
 // The lights of one frame, already in view space.
@@ -42,6 +43,7 @@ struct Frame {
     Vec3 lantern[kLanterns];
     float radius[kLanterns]; // 0: no lantern
     float weight[kLanterns]; // the last one fades out before another takes its place
+    float flicker[kLanterns]; // brightness of each flame at this instant, about 1
     Vec3 moon;               // unit direction towards it
 };
 
@@ -49,7 +51,8 @@ struct Frame {
 bool load_lights(const char* path, std::vector<Light>& out);
 
 // Picks the lanterns that matter most to what the camera looks at.
-Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, float range = 1.0f);
+Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, float range = 1.0f, double seconds = 0.0,
+                 float flame = 0.0f);
 
 // What the pixel shader takes per vertex, in the tangent space of the triangle: xyz is the
 // direction towards a light and w how much of it arrives.

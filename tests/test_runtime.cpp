@@ -1226,6 +1226,17 @@ int main() {
         std::remove("pbr_test.txt");
         const std::vector<psx_pbr::Light> many = { { { 100, 0, 3000 }, 9000 }, { { 100, 0, 4000 }, 9000 },
                                                    { { 100, 0, 5000 }, 9000 }, { { 100, 0, 5000 }, 9000 } };
+        const psx_pbr::Frame still = psx_pbr::make_frame(cam, lamps, 1.0f, 3.0, 0.0f);
+        const psx_pbr::Frame lively = psx_pbr::make_frame(cam, lamps, 1.0f, 3.0, 1.0f);
+        float low = 9.0f, high = 0.0f;
+        for (int i = 0; i < 400; ++i) {
+            const float f1 = psx_pbr::make_frame(cam, lamps, 1.0f, i / 60.0, 1.0f).flicker[0];
+            low = f1 < low ? f1 : low;
+            high = f1 > high ? f1 : high;
+        }
+        CHECK(still.flicker[0] == 1.0f && still.weight[0] == 1.0f && lively.weight[0] == lively.flicker[0] &&
+              lively.flicker[0] != lively.flicker[1] && low > 0.75f && high < 1.25f && high - low > 0.2f,
+              "Lighting: each flame flickers on its own, within a quarter");
         CHECK(psx_pbr::make_frame(cam, many).weight[2] == 0.0f && psx_pbr::make_frame(cam, lamps).weight[2] == 1.0f,
               "Lighting: the third lantern fades before a fourth takes its place");
     }

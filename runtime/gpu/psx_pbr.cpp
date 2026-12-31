@@ -54,17 +54,37 @@ bool load_settings(const char* path, Settings& out) {
         } else if (!std::strcmp(name, "alcance") && v[0] > 0.0f) out.range = v[0];
         else if (!std::strcmp(name, "relevo") && v[0] >= 0.0f) out.relief = v[0];
         else if (!std::strcmp(name, "brilho") && v[0] >= 0.0f) out.shine = v[0];
+        else if (!std::strcmp(name, "chama") && v[0] >= 0.0f) out.flame = v[0];
     }
     std::fclose(f);
     return true;
 }
 
-Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, float range) {
+namespace {
+
+// A candle: two slow swells and a quick shiver, in its own time for each lantern.
+float candle(double seconds, uint32_t seed, float amount) {
+    auto unit01 = [](uint32_t v) {
+        v = (v ^ 61u) ^ (v >> 16);
+        v *= 9u;
+        v ^= v >> 4;
+        v *= 0x27d4eb2du;
+        return (float)((v ^ (v >> 15)) & 0xFFFFu) / 65535.0f;
+    };
+    const double a = 6.2831853 * unit01(seed), b = 6.2831853 * unit01(seed + 1u);
+    const float shiver = 2.0f * unit01(seed * 1000u + (uint32_t)(seconds * 12.0)) - 1.0f;
+    return 1.0f + amount * (0.09f * (float)std::sin(seconds * 10.0 + a) + 0.06f * (float)std::sin(seconds * 25.7 + b) + 0.05f * shiver);
+}
+
+} // namespace
+
+Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, float range, double seconds, float flame) {
     Frame frame = {};
     frame.moon = unit(rotate(camera.rot, unit({ 0.35f, -0.85f, -0.40f }))); // high in the sky (y points down)
     const Vec3 eye = { camera.pos[0], camera.pos[1], camera.pos[2] };
     const Vec3 focus = { 0.0f, 0.0f, 3500.0f }; // about where the player stands
     float best[kLanterns + 1] = { 1e30f, 1e30f, 1e30f, 1e30f }; // one more than is used
+    uint32_t seed[kLanterns] = { 0, 0, 0 };                     // where each one stands, for its flame
     for (const Light& l : lights) {
         const Vec3 view = rotate(camera.rot, sub(l.pos, eye));
         const Vec3 d = sub(view, focus);
@@ -75,11 +95,13 @@ Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, fl
             for (int k = kLanterns - 1; k > i; --k) {
                 frame.lantern[k] = frame.lantern[k - 1];
                 frame.radius[k] = frame.radius[k - 1];
+                seed[k] = seed[k - 1];
             }
             best[i] = score;
             if (i < kLanterns) {
                 frame.lantern[i] = view;
                 frame.radius[i] = l.radius * range;
+                seed[i] = (uint32_t)(int32_t)l.pos.x * 73856093u ^ (uint32_t)(int32_t)l.pos.z * 19349663u;
             }
             break;
         }
@@ -89,6 +111,10 @@ Frame make_frame(const PsxHwCamera& camera, const std::vector<Light>& lights, fl
     if (best[kLanterns] < 1e30f) {
         const float margin = (best[kLanterns] - best[kLanterns - 1]) / (best[kLanterns] * 0.35f + 1e-6f);
         frame.weight[kLanterns - 1] = margin < 0.0f ? 0.0f : margin > 1.0f ? 1.0f : margin;
+    }
+    for (int i = 0; i < kLanterns; ++i) {
+        frame.flicker[i] = candle(seconds, seed[i], flame);
+        frame.weight[i] *= frame.flicker[i];
     }
     return frame;
 }

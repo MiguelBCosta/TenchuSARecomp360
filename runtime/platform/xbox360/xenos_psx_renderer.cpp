@@ -1204,7 +1204,8 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
         const PsxHwCamera& camera = slot.camera;
         // ajustes.txt is read again now and then, so that it can be tuned while the game runs
         if (pbr_adjust_ && (render_gen_ % 120u) == 0u) psx_pbr::load_settings("game:\\mods\\pbr\\ajustes.txt", pbr_settings_);
-        const psx_pbr::Frame lights = psx_pbr::make_frame(camera, pbr_lights_, pbr_settings_.range);
+        const psx_pbr::Frame lights = psx_pbr::make_frame(camera, pbr_lights_, pbr_settings_.range,
+                                                          (double)pack_clock_us() * 1e-6, pbr_settings_.flame);
         const float view_cx = (float)gpu.disp_start_x + 0.5f * (float)psx_w, view_cy = (float)disp_oy + 0.5f * (float)psx_h;
 #endif
 
@@ -1260,6 +1261,27 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
 
             const float uv_norm = 1.0f / 256.0f;
             const bool use_pgxp = (pr.flags & PSX_HW_PGXP) != 0u;
+#if TENCHU_MOD_PBR
+            // A lantern's paper is a small replaced piece standing where a light is: it flickers with it.
+            float flame = 1.0f;
+            if (!lit && use_pgxp && camera.valid && tex_idx >= kPackTexBase && pack_textures_[tex_idx - kPackTexBase].replaced &&
+                !pack_textures_[tex_idx - kPackTexBase].scenery) {
+                psx_pbr::Vec3 mid = { 0.0f, 0.0f, 0.0f };
+                for (int i = 0; i < 3; ++i) {
+                    const float z = pr.v[i].fz;
+                    mid.x += (pr.v[i].fx - view_cx) * z / camera.h / 3.0f;
+                    mid.y += (pr.v[i].fy - view_cy) * z / camera.h / 3.0f;
+                    mid.z += z / 3.0f;
+                }
+                for (int i = 0; i < psx_pbr::kLanterns; ++i) {
+                    const float dx = mid.x - lights.lantern[i].x, dy = mid.y - lights.lantern[i].y, dz = mid.z - lights.lantern[i].z;
+                    if (lights.radius[i] > 0.0f && dx * dx + dy * dy + dz * dz < 700.0f * 700.0f) {
+                        flame = 1.0f + (lights.flicker[i] - 1.0f) * 0.6f;
+                        break;
+                    }
+                }
+            }
+#endif
             // Atlas edge bleed guard: pages are shared atlases, so point-sampling at/over a
             // triangle's UV bounds (float error, perspective extrapolation, WRAP) fetches a
             // neighbouring texture. Inset the UV extremes by a tiny amount.
@@ -1311,6 +1333,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 }
 #endif
 #if TENCHU_MOD_PBR
+                cr *= flame;
+                cg *= flame;
+                cb *= flame;
                 if (lit) {
                     PbrVertex& o = pbr_out[pcount++];
                     o = { x_clip, y_clip, z_clip, w_clip, cr, cg, cb, 1.0f, out_u, out_v, lit[i] };
