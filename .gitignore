@@ -30,6 +30,8 @@
 *.blend
 *.blend1
 *.png
+# except the project's own renders and lettering for the HD mode
+!/assets/hd/**/*.png
 
 # Private project notes and local tool settings
 /docs/

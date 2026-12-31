@@ -7,7 +7,7 @@
 
 Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**) into C++ and builds a native Windows executable or an Xbox 360 RGH `.xex`.
 
-**This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. The exception is a few short English lines (briefings, stage and item names), typed into the source so that HD mode can redraw them.
+**This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. HD mode does ship material based on the game, though: English lines and the Japanese story typed out, and pictures rendered from the stages (see **Legal**).
 
 ## Features
 
@@ -29,7 +29,15 @@ This is a work in progress, tested mainly on the Xenia Canary emulator. HD mode 
 
 Build with `--hd-text`. Briefings, item names and descriptions, the selection screens, the stage scroll and the titles are redrawn in high resolution; without the option the game looks like the original.
 
-The mode also takes pictures of your own, read from the `mods` folder next to the `.xex`. When a file is missing the game shows its own picture. **No pictures come with the project.** The commands below need `pip install pillow` and write to `dist/xbox360/mods`:
+The mode reads pictures from the `mods` folder next to the `.xex`. When a file is missing the game shows its own picture.
+
+The project ships, in `assets/hd`, night pictures of the ten stages (on the scroll and behind the introductions), the Japanese introduction text in high resolution (and as `.txt`), the item and character selection backgrounds and the scroll. With Pillow installed (`pip install pillow`), the assistant copies them to `output\xbox360\mods`. To install them by hand:
+
+```powershell
+python tools/install_pictures.py D:\output\xbox360\mods
+```
+
+To use pictures of your own instead, run the commands below, which write to `dist/xbox360/mods`:
 
 | Replaces | Command |
 |---|---|
@@ -91,8 +99,8 @@ Debug menu: hold **LB + RB + Back** (on PC, **Q + E + Space**).
 
 ## Legal
 
-A non-commercial fan project, not affiliated with the rights holders. *Tenchu* is a trademark and work of its respective owners; Xbox is a trademark of Microsoft and PlayStation of Sony. Only use copies you legally own. Third-party material is listed in [NOTICE](NOTICE).
+A non-commercial fan project, not affiliated with the rights holders. The pictures and texts in `assets/hd`, like the lines typed into the source, derive from the game, belong to their owners and will be removed at their request. *Tenchu* is a trademark and work of its respective owners; Xbox is a trademark of Microsoft and PlayStation of Sony. Only use copies you legally own. Third-party material is listed in [NOTICE](NOTICE).
 
 ## License
 
-The source code of this project is under the [MIT](LICENSE) license. It does not cover the game or third-party material.
+The source code of this project is under the [MIT](LICENSE) license. It does not cover the game, `assets/hd` or third-party material.

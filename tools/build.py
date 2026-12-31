@@ -126,6 +126,14 @@ def extract_game(disc, dest, log, env):
     run([sys.executable, "-u", ROOT / "tools" / "extract_folder.py", disc, dest, "--verify"], log, env)
 
 
+def install_hd_pictures(mods, log, env):
+    """The project's own renders and lettering for the HD mode; needs Pillow."""
+    if quiet([sys.executable, "-c", "import PIL"], env).returncode != 0:
+        log("AVISO: sem o Pillow, as imagens do modo HD não foram instaladas (pip install pillow)")
+        return
+    run([sys.executable, "-u", ROOT / "tools" / "install_pictures.py", mods], log, env)
+
+
 def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print, backend="auto", hd_text=False):
     env = dict(os.environ)
     if mingw:
@@ -192,6 +200,8 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         dest.mkdir(exist_ok=True)
         shutil.copy2(ROOT / "build-x360" / "tenchu360.xex", dest / "tenchu360.xex")
         extract_game(disc, dest / "disc", log, env)
+        if hd_text:
+            install_hd_pictures(dest / "mods", log, env)
         log("Xbox 360 pronto: copie a pasta %s para o console" % dest)
 
     log("== Concluído.")

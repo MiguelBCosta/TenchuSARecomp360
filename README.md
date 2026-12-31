@@ -7,7 +7,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 > [!IMPORTANT]
 > **A maior parte deste projeto foi desenvolvida por inteligência artificial** (assistentes de programação como o Claude, da Anthropic), com direção e testes de uma pessoa. Nem todo o código passou por revisão humana: leia antes de confiar nele ou reutilizá-lo.
 
-**Este repositório não contém arquivos do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco. A exceção são frases curtas em inglês (briefings, nomes de fases e itens), transcritas no código para o modo HD redesenhá-las.
+**Este repositório não contém arquivos do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco. O modo HD traz, porém, material baseado no jogo: frases em inglês e a história em japonês transcritas, e imagens renderizadas a partir dos cenários (ver **Aviso legal**).
 
 ## O que tem
 
@@ -29,7 +29,15 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 
 Compile com `--hd-text`. Briefings, descrições e nomes de itens, telas de seleção, pergaminho das fases e títulos são redesenhados em alta resolução; sem a opção, o jogo fica como o original.
 
-O modo também aceita imagens suas, lidas da pasta `mods` ao lado do `.xex`. Sem o arquivo, o jogo mostra a imagem original. **Nenhuma imagem acompanha o projeto.** Os comandos abaixo precisam de `pip install pillow` e gravam em `dist/xbox360/mods`:
+O modo lê imagens da pasta `mods` ao lado do `.xex`. Sem o arquivo, o jogo mostra a imagem original.
+
+O projeto traz em `assets/hd` fotos noturnas das dez fases (no pergaminho e nas introduções), o texto japonês das introduções em alta resolução (e em `.txt`), os fundos das seleções de item e de personagem e o pergaminho. Com o Pillow instalado (`pip install pillow`), o assistente as copia para `saida\xbox360\mods`. Para instalar à mão:
+
+```powershell
+python tools/install_pictures.py D:\saida\xbox360\mods
+```
+
+Para trocar por imagens suas, use os comandos abaixo, que gravam em `dist/xbox360/mods`:
 
 | O que troca | Comando |
 |---|---|
@@ -91,8 +99,8 @@ Menu de debug: segure **LB + RB + Back** (no PC, **Q + E + Espaço**).
 
 ## Aviso legal
 
-Projeto de fãs, sem fins comerciais e sem vínculo com os detentores da marca. *Tenchu* é marca e obra de seus respectivos donos; Xbox é marca da Microsoft e PlayStation, da Sony. Use apenas cópias que você possui legalmente. Material de terceiros está listado em [NOTICE](NOTICE).
+Projeto de fãs, sem fins comerciais e sem vínculo com os detentores da marca. As imagens e os textos de `assets/hd`, assim como as frases transcritas no código, derivam do jogo, pertencem aos seus donos e serão retirados a pedido deles. *Tenchu* é marca e obra de seus respectivos donos; Xbox é marca da Microsoft e PlayStation, da Sony. Use apenas cópias que você possui legalmente. Material de terceiros está listado em [NOTICE](NOTICE).
 
 ## Licença
 
-O código deste projeto está sob a licença [MIT](LICENSE). Ela não cobre o jogo nem materiais de terceiros.
+O código deste projeto está sob a licença [MIT](LICENSE). Ela não cobre o jogo, `assets/hd` nem materiais de terceiros.

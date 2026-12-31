@@ -8,3 +8,8 @@ assets/fonts/PermanentMarker-Regular.ttf, Copyright (c) 2010 by Font Diner,
 Inc., licensed under the Apache License, Version 2.0 (licenses/Apache-2.0.txt),
 unmodified, from https://github.com/google/fonts. runtime/gpu/hd_name_font.h
 contains glyphs rendered from it, used to draw the item names. Permanent Marker is a trademark of Font Diner, Inc.
+
+assets/hd: pictures rendered from the geometry and textures of Tenchu: Stealth Assassins, and the game's
+introduction text typed out and drawn again (lettering rendered with Yuji Syuku, SIL Open Font License;
+the font itself is not included). They derive from the game, belong to its rights holders and are not
+covered by the MIT license.
