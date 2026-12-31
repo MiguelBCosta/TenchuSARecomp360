@@ -5,7 +5,7 @@
 > [!IMPORTANT]
 > **Most of this project was developed by artificial intelligence** (coding assistants such as Claude, by Anthropic), with a person directing and testing it. Not all of the code has been reviewed by a human: read it before you rely on it or reuse it.
 
-Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**) into C++ and builds a native Windows executable or an Xbox 360 RGH `.xex`.
+Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**) into C++. **The main goal is the Xbox 360:** an `.xex` for RGH consoles. As a consequence, the same code also builds a native Windows executable.
 
 **This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. HD mode does ship material based on the game, though: English lines and the Japanese story typed out, and pictures rendered from the stages (see **Legal**).
 

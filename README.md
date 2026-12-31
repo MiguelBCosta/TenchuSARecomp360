@@ -1,6 +1,6 @@
 # Tenchu: Stealth Assassins — recompilação estática (PC e Xbox 360 RGH)
 
-Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um executável nativo para Windows ou um `.xex` para Xbox 360 RGH.
+Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++. **O objetivo principal é o Xbox 360:** gerar um `.xex` para consoles RGH. Como consequência, o mesmo código também gera um executável nativo para Windows.
 
 **[Read in English](README.en.md)**
 
