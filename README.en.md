@@ -9,21 +9,73 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 
 **This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. HD mode does ship material based on the game, though: English lines and the Japanese story typed out, and pictures rendered from the stages (see **Legal**).
 
-## Features
+![Stage 1 in the port, without mods on the left and with mods on the right](media/readme/gameplay-street.jpg)
 
-- 720p rendering on Xbox 360, with precise vertices (PGXP) and a depth buffer
+## This is not an emulator
+
+The game's MIPS code is **translated to C++ before compiling** (static recompilation) and becomes native PC or Xbox 360 code. There is no CPU interpreter.
+
+What the game expected from the PlayStation hardware is reimplemented by a runtime written for it: the GPU draws with the console's graphics chip, and the GTE, the SPU (sound), the MDEC (video) and the BIOS calls are redone in code. CD access was **removed**: the game reads plain files.
+
+## Built into the port
+
+In every build, with no mods:
+
+- 720p rendering on Xbox 360, with precise vertices (PGXP, no polygon wobble) and a depth buffer
 - Extended view distance, with fog
-- Xbox button icons in place of the PlayStation ones (optional)
+- Xbox button icons in place of the PlayStation ones (`--no-xbox-buttons` keeps the originals)
+- "Press A to continue" on the briefing, so there is time to read it
 - Memory card as `.mcr`, saved to the console's storage
 - Controller vibration on Xbox 360 (turn it on in *Options > Feedback*)
 - The game endings (`ENDING.EXE` is recompiled too)
-- HD mode (optional): high resolution text and your own pictures in menus and introductions
 - Plays from the extracted files (a `disc` folder): no `.bin` needed to run
-- **No CD-ROM emulation:** data, music, voices and videos are read straight from the files, with no drive wait
-- Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)
-- Debug menu (optional): invincibility, one-hit kills, unlock all items
+- No drive wait: data, music, voices and videos are read from the files
+- Better audio resampling for effects, music and videos (`--linear-audio` restores the old one)
+- Debug menu: invincibility, one-hit kills, unlock all items (`--no-debug-menu` removes it)
 
-This is a work in progress, tested mainly on the Xenia Canary emulator. HD mode and custom pictures have not been tested on a console yet.
+## Mods
+
+All of them are **optional, chosen at build time and off by default**. Without them the game keeps its original look.
+
+| Mod | Option | What it changes | Target |
+|---|---|---|---|
+| [HD mode](#hd-mode-optional-xbox-360-only) | `--hd-text` | High resolution text, menu backgrounds, stage scroll and introductions | Xbox 360 |
+| [Texture replacement](#texture-replacement-optional-xbox-360-only) | `--texture-pack` | Captures the scenery textures and uses yours instead | Xbox 360 |
+| [Experimental lighting](#experimental-lighting-optional-xbox-360-only) | `--pbr` | Normal maps, flickering lanterns and moonlight | Xbox 360 |
+
+## Comparisons
+
+Left: the port **without mods**. Right: **with all three**. The screenshots come from the Xenia Canary emulator, not from a console, and the left side already has the improvements above (it is not a PlayStation).
+
+> The HD scenery textures seen in the gameplay shots **are not in the repository**, since they start from the game's own textures. `--texture-pack` and `--pbr` give you the tool; with no files of your own the textures stay original and only the lighting changes.
+
+**Character selection**: room rebuilt in Blender, names and buttons redrawn.
+
+![Character selection](media/readme/character.jpg)
+
+**Stage selection**: high resolution scroll and a new stage photo. The HD map in the shot is not in the repository; to use one of your own, see [HD mode](#hd-mode-optional-xbox-360-only).
+
+![Stage selection](media/readme/stage-select.jpg)
+
+**Stage introduction**: a night picture rendered from the stage, in place of the original scene.
+
+![Stage 1 introduction](media/readme/intro.jpg)
+
+**Item selection**: new background, high resolution text.
+
+![Item selection](media/readme/items.jpg)
+
+**Briefing**: text redrawn with a high resolution font.
+
+![Briefing](media/readme/briefing.jpg)
+
+**Gameplay (stage 1)**: new textures for pavement, curb, street and wall, normal maps and lanterns.
+
+![Start of stage 1](media/readme/gameplay-start.jpg)
+
+![Stage 1 street](media/readme/gameplay-street.jpg)
+
+This is a work in progress, tested mainly on Xenia Canary. The mods have not been tested on a console yet.
 
 ## HD mode (optional, Xbox 360 only)
 
@@ -81,6 +133,16 @@ Build with `--pbr` (it turns texture replacement on too). It is a **test**, not 
 - **Normal maps:** made automatically. The material is guessed from colours and grain: stone gets deep joints, wood gets grain and seams, plaster and paper stay almost flat. To use your own, save `mods/pbr/<picture>_n.tga`, named after the first part of the captured texture.
 - **Limits:** no shadows; scenery normals are per triangle; characters and small pieces are not lit. Not tested on a console.
 
+## Known limitations
+
+- The mods exist on Xbox 360 only; the PC target is a simple window without them.
+- The mods have not been tested on a real console.
+- The lighting is a test: lanterns are placed in stage 1 only, there are no shadows and characters are not lit.
+- With the lighting on, long distant walls can show bands between polygons. The cause has not been looked into yet.
+- The transcriptions of the Japanese introductions have not been checked by a Japanese reader.
+- There is no translation yet.
+- There is code to draw floor pickups in 3D (`TENCHU_MOD_3D_ITEMS`), but the models are not distributed, so that option does not build from the repository.
+
 ## Requirements
 
 | For | Install |
@@ -124,6 +186,8 @@ Debug menu: hold **LB + RB + Back** (on PC, **Q + E + Space**).
 ## Legal
 
 A non-commercial fan project, not affiliated with the rights holders. The pictures and texts in `assets/hd`, like the lines typed into the source, derive from the game, belong to their owners and will be removed at their request. *Tenchu* is a trademark and work of its respective owners; Xbox is a trademark of Microsoft and PlayStation of Sony. Only use copies you legally own. Third-party material is listed in [NOTICE](NOTICE).
+
+The screenshots in `media/readme` show the game and belong, in that part, to its owners; they too will be removed at their request.
 
 ## License
 
