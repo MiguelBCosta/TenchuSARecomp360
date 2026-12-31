@@ -18,6 +18,7 @@
 #if TENCHU_MOD_TEXTURE_PACK
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <time.h>
 #endif
 
 struct PsxXenosVertex {
@@ -44,9 +45,11 @@ static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kSta
 
 #if TENCHU_MOD_TEXTURE_PACK
 static constexpr int32_t kPackTexBase = 100000; // above every other texture id
+static constexpr uint32_t kPackBudgetUs = 4000; // new textures prepared per frame, about this long
+static constexpr int32_t kPackLater = -2;       // not prepared yet: the frame has had its share
 static constexpr uint32_t kPackRects = 8192;    // remembered pieces of texture pages (power of two)
 #if TENCHU_MOD_PBR
-static constexpr uint32_t kPackTextures = 2048; // every piece seen gets a normal map
+static constexpr uint32_t kPackTextures = 2048; // every scenery piece gets a normal map
 static constexpr uint32_t kPbrBlockBytes = 6u * 1024u * 1024u;
 struct PbrVertex {
     float x, y, z, w;
@@ -598,6 +601,41 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
 }
 
 #if TENCHU_MOD_TEXTURE_PACK
+static uint64_t pack_clock_us() {
+    struct timespec ts = {};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+// What preparing new textures costs, reported while it is happening.
+void XenosPsxRenderer::pack_report() {
+    if (pack_frame_count_ > 0u) {
+        pack_total_count_ += pack_frame_count_;
+        pack_total_us_ += pack_frame_us_;
+        pack_frames_++;
+        if (pack_frame_us_ > pack_worst_us_) pack_worst_us_ = pack_frame_us_;
+        pack_frame_count_ = 0u;
+        pack_frame_us_ = 0u;
+    }
+    if (pack_total_count_ != pack_logged_count_ && (render_gen_ % 120u) == 0u) {
+        pack_logged_count_ = pack_total_count_;
+        pal_log("[MOD] textures prepared: %u in %u frames, %u ms in all, worst frame %u ms\n", (unsigned)pack_total_count_,
+                (unsigned)pack_frames_, (unsigned)(pack_total_us_ / 1000u), (unsigned)(pack_worst_us_ / 1000u));
+    }
+}
+
+// pack_resolve, counting what a texture seen for the first time costs.
+int32_t XenosPsxRenderer::pack_timed(const PsxGpu& gpu, const psx_texpack::Rect& rect) {
+    const size_t known = pack_known_.size();
+    const uint64_t start = pack_clock_us();
+    const int32_t slot = pack_resolve(gpu, rect);
+    if (pack_known_.size() != known) {
+        pack_frame_count_++;
+        pack_frame_us_ += (uint32_t)(pack_clock_us() - start);
+    }
+    return slot;
+}
+
 void XenosPsxRenderer::pack_init() {
     pack_rects_.assign(kPackRects, PackRect());
     pack_textures_.reserve(kPackTextures);
@@ -665,6 +703,9 @@ int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rec
     const uint64_t key = hash.texels ^ (hash.palette * 0x9E3779B97F4A7C15ull);
     const auto found = pack_known_.find(key);
     if (found != pack_known_.end()) return found->second;
+    // Preparing takes milliseconds. A stage brings hundreds of textures at once, so they are
+    // spread over frames; until its turn a surface is drawn as the game has it.
+    if (pack_frame_us_ >= kPackBudgetUs) return kPackLater;
 
     char texels[17], name[40], path[128];
     std::snprintf(texels, sizeof(texels), "%08x%08x", (unsigned)(hash.texels >> 32), (unsigned)hash.texels);
@@ -694,7 +735,8 @@ int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rec
     int32_t slot = -1;
 #if TENCHU_MOD_PBR
     const bool replaced = loaded;
-    if (!loaded && pbr_ring_) { // the original, enlarged without smoothing to a size the console takes
+    // Only scenery is lit: a small piece with no replacement needs nothing.
+    if (!loaded && pbr_ring_ && rect.w >= 32 && rect.h >= 32) { // the original, enlarged without smoothing to a size the console takes
         std::vector<uint32_t> source;
         psx_texpack::decode_rect(gpu.vram, rect, source);
         w = h = 32;
@@ -765,7 +807,11 @@ int32_t XenosPsxRenderer::pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect
             // While an old list is redrawn (hold_textures_) video memory may hold something else.
             if (r.gens != gens && !hold_textures_) {
                 r.gens = gens;
-                r.slot = pack_resolve(gpu, rect);
+                r.slot = pack_timed(gpu, rect);
+                if (r.slot == kPackLater) {
+                    r.gens = gens - 1u; // ask again next frame
+                    r.slot = -1;
+                }
             }
             return r.slot;
         }
@@ -775,7 +821,11 @@ int32_t XenosPsxRenderer::pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect
     PackRect& r = pack_rects_[h]; // a free place, or the last one looked at
     r.key = key;
     r.gens = gens;
-    r.slot = pack_resolve(gpu, rect);
+    r.slot = pack_timed(gpu, rect);
+    if (r.slot == kPackLater) {
+        r.gens = gens - 1u;
+        r.slot = -1;
+    }
     return r.slot;
 }
 #endif
@@ -1011,6 +1061,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
     PsxXenosStats stats = {};
     if (!ready_) return;
     if (++render_gen_ == 0u) render_gen_ = 1u;
+#if TENCHU_MOD_TEXTURE_PACK
+    pack_report();
+#endif
 
     const uint32_t blk = frame_idx % kRingBlocks;
     if (block_fence_[blk] != 0) {

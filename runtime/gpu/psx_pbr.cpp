@@ -142,17 +142,27 @@ struct Plane { // a height field; its edges repeat, as tiles of a wall sit side 
     float at(int x, int y) const { return v[(size_t)clampi(y, h) * w + clampi(x, w)]; }
 };
 
-// Average of the (2r+1) neighbours along x and/or y.
+// Average of the (2r+1) neighbours along x and/or y, edges repeating. One pass along each
+// direction with a running sum: the cost does not grow with the radius.
 Plane blur(const Plane& in, int rx, int ry) {
-    Plane out = { in.w, in.h, std::vector<float>(in.v.size()) };
-    for (int y = 0; y < in.h; ++y) {
-        for (int x = 0; x < in.w; ++x) {
-            float sum = 0.0f;
-            for (int j = -ry; j <= ry; ++j)
-                for (int i = -rx; i <= rx; ++i) sum += in.at(x + i, y + j);
-            out.v[(size_t)y * in.w + x] = sum / (float)((2 * rx + 1) * (2 * ry + 1));
+    Plane out = in;
+    std::vector<float> line;
+    auto pass = [&](int radius, int lines, int length, int across, int along) {
+        if (radius <= 0) return;
+        line.resize((size_t)length);
+        for (int l = 0; l < lines; ++l) {
+            float* first = &out.v[(size_t)l * across];
+            for (int i = 0; i < length; ++i) line[i] = first[(size_t)i * along];
+            double sum = 0.0;
+            for (int k = -radius; k <= radius; ++k) sum += line[clampi(k, length)];
+            for (int i = 0; i < length; ++i) {
+                first[(size_t)i * along] = (float)(sum / (2 * radius + 1));
+                sum += line[clampi(i + radius + 1, length)] - line[clampi(i - radius, length)];
+            }
         }
-    }
+    };
+    pass(rx, in.h, in.w, in.w, 1);
+    pass(ry, in.w, in.h, 1, in.w);
     return out;
 }
 

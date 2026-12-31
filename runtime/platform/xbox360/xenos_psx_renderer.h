@@ -139,8 +139,13 @@ private:
 #endif
     void pack_init();
     void pack_shutdown();
+    void pack_report();
+    uint32_t pack_frame_count_ = 0, pack_frame_us_ = 0; // pieces prepared in this frame
+    uint32_t pack_total_count_ = 0, pack_logged_count_ = 0, pack_frames_ = 0, pack_worst_us_ = 0;
+    uint64_t pack_total_us_ = 0;
     int32_t pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect& rect); // replacement, or -1
     int32_t pack_resolve(const PsxGpu& gpu, const psx_texpack::Rect& rect);
+    int32_t pack_timed(const PsxGpu& gpu, const psx_texpack::Rect& rect);
     std::vector<PackRect> pack_rects_;
     std::vector<PackTexture> pack_textures_;
     std::unordered_map<uint64_t, int32_t> pack_known_; // picture hash -> replacement, or -1
