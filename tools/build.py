@@ -207,6 +207,9 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         if pbr:
             (dest / "mods" / "pbr").mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / "assets" / "pbr" / "luzes.txt", dest / "mods" / "pbr" / "luzes.txt")
+            for normal in (ROOT / "assets" / "pbr").glob("*_n.tga"):
+                if not (dest / "mods" / "pbr" / normal.name).exists():  # keep the person's own
+                    shutil.copy2(normal, dest / "mods" / "pbr" / normal.name)
             tune = dest / "mods" / "pbr" / "ajustes.txt"
             if not tune.exists():  # keep what the person has already tuned
                 shutil.copy2(ROOT / "assets" / "pbr" / "ajustes.txt", tune)

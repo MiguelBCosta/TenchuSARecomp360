@@ -47,7 +47,7 @@ All of them are **optional, chosen at build time and off by default**. Without t
 
 Left: the port **without mods**. Right: **with all three**. The screenshots come from the Xenia Canary emulator, not from a console, and the left side already has the improvements above (it is not a PlayStation).
 
-> The HD scenery textures seen in the gameplay shots **are not in the repository**, since they start from the game's own textures. `--texture-pack` and `--pbr` give you the tool; with no files of your own the textures stay original and only the lighting changes.
+> The HD scenery textures seen in the gameplay shots **are not in the repository**, and neither are the normal maps of the pavement and street. Only the wall maps are, which are made from scratch. With no files of your own the textures stay original, with the lighting and automatically generated maps.
 
 **Character selection**: room rebuilt in Blender, names and buttons redrawn.
 
@@ -131,6 +131,7 @@ Build with `--pbr` (it turns texture replacement on too). It is a **test**, not 
 - **Tuning:** `mods/pbr/ajustes.txt` (a template is in `assets/pbr`; its comments are in Portuguese) sets ambient light, the colour and strength of lanterns and moon, and their reach, **while the game runs**; relief (`relevo`) and highlights (`brilho`) apply when the game starts.
 - **Flame:** the lanterns flicker (`chama` in `ajustes.txt`; 0 keeps the light steady).
 - **Normal maps:** made automatically. The material is guessed from colours and grain: stone gets deep joints, wood gets grain and seams, plaster and paper stay almost flat. To use your own, save `mods/pbr/<picture>_n.tga`, named after the first part of the captured texture.
+- **Maps shipped with the project:** only those of the white wall of stage 1 (`assets/pbr/*_n.tga`), made from noise alone by `tools/make_wall_normals.py`; the assistant copies them. Maps computed from the game's textures, like those of the pavement and street in the shots, are not distributed.
 - **Limits:** no shadows; scenery normals are per triangle; characters and small pieces are not lit. Not tested on a console.
 
 ## Known limitations

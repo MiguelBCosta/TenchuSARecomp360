@@ -47,7 +47,7 @@ Todos são **opcionais, escolhidos na compilação e desligados por padrão**. S
 
 À esquerda, o port **sem mods**; à direita, **com os três**. As capturas são do emulador Xenia Canary, não de um console, e o lado esquerdo já tem as melhorias acima (não é um PlayStation).
 
-> As texturas de cenário HD que aparecem nas capturas de jogo **não vêm no repositório**, porque partem das texturas do jogo. Com `--texture-pack` e `--pbr` você tem a ferramenta; sem arquivos seus, as texturas continuam as originais e só a iluminação muda.
+> As texturas de cenário HD que aparecem nas capturas de jogo **não vêm no repositório**, nem os mapas de normal da calçada e da rua. Vêm apenas os mapas do muro, que são feitos do zero. Sem arquivos seus, as texturas continuam as originais, com a iluminação e os mapas gerados automaticamente.
 
 **Seleção de personagem**: sala refeita no Blender, nomes e botões redesenhados.
 
@@ -131,6 +131,7 @@ Compile com `--pbr` (liga junto a troca de texturas). É um **teste**, não um P
 - **Ajustes:** `mods/pbr/ajustes.txt` (modelo em `assets/pbr`) muda luz ambiente, cor e força das lanternas e do luar e o alcance, **com o jogo rodando**; o relevo e o brilho valem ao abrir o jogo.
 - **Chama:** as lanternas tremulam (`chama` no `ajustes.txt`; 0 deixa a luz parada).
 - **Mapas de normal:** gerados automaticamente. O material é estimado pelas cores e pelo veio: pedra ganha juntas fundas, madeira ganha veio e frestas, reboco e papel ficam quase lisos. Para usar o seu, salve `mods/pbr/<desenho>_n.tga`, com o nome da primeira parte da textura capturada.
+- **Mapas que vêm no projeto:** só os do muro branco da fase 1 (`assets/pbr/*_n.tga`), feitos apenas com ruído por `tools/make_wall_normals.py`; o assistente os copia. Mapas calculados a partir das texturas do jogo, como os da calçada e da rua nas capturas, não são distribuídos.
 - **Limites:** sem sombras; as normais do cenário são por triângulo; personagens e peças pequenas não recebem a luz. Não testado num console.
 
 ## Limitações conhecidas
