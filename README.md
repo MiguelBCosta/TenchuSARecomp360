@@ -7,7 +7,7 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 > [!IMPORTANT]
 > **A maior parte deste projeto foi desenvolvida por inteligência artificial** (assistentes de programação como o Claude, da Anthropic), com direção e testes de uma pessoa. Nem todo o código passou por revisão humana: leia antes de confiar nele ou reutilizá-lo.
 
-**Este repositório não contém nada do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco.
+**Este repositório não contém arquivos do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco. A exceção são frases curtas em inglês (briefings, nomes de fases e itens), transcritas no código para o modo HD redesenhá-las.
 
 ## O que tem
 
@@ -16,12 +16,38 @@ Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++ e gera um exe
 - Ícones de botões do Xbox no lugar dos do PlayStation (opcional)
 - Memory card em `.mcr`, salvo no armazenamento do console
 - Vibração no Xbox 360 (ligue em *Options > Feedback*)
+- Finais do jogo (`ENDING.EXE` também é recompilado)
+- Modo HD (opcional): texto em alta resolução e imagens próprias nos menus e nas introduções
 - Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
 - **Sem emulação de CD-ROM:** dados, músicas, vozes e vídeos são lidos direto dos arquivos, sem a espera do drive
 - Reamostragem de áudio de melhor qualidade em efeitos, música e vídeos (`--linear-audio` volta à antiga)
 - Menu de debug (opcional): imortal, matar com 1 golpe, liberar todos os itens
 
-É um projeto em andamento, testado principalmente na Missão 1 e no emulador Xenia Canary.
+É um projeto em andamento, testado principalmente no emulador Xenia Canary. O modo HD e as imagens próprias ainda não foram testados num console.
+
+## Modo HD (opcional, só Xbox 360)
+
+Compile com `--hd-text`. Briefings, descrições e nomes de itens, telas de seleção, pergaminho das fases e títulos são redesenhados em alta resolução; sem a opção, o jogo fica como o original.
+
+O modo também aceita imagens suas, lidas da pasta `mods` ao lado do `.xex`. Sem o arquivo, o jogo mostra a imagem original. **Nenhuma imagem acompanha o projeto.** Os comandos abaixo precisam de `pip install pillow` e gravam em `dist/xbox360/mods`:
+
+| O que troca | Comando |
+|---|---|
+| Fundo da seleção de itens | `python tools/make_background.py sala.png` |
+| Fundo da seleção de personagem | `python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw` |
+| Mapa da seleção de fases | `python tools/make_background.py mapa.png dist/xbox360/mods/fundo_mapa.raw` |
+| Pergaminho | `python tools/make_background.py pergaminho.png --scroll` |
+| Foto de uma fase no pergaminho | `python tools/make_background.py foto.png --fase 1` |
+| Imagem da introdução de uma fase | `python tools/make_background.py foto.png --intro 1` |
+| Texto japonês da introdução | `python tools/make_intro_text.py texto.txt fonte.ttf 1` |
+
+`--fase` usa o número da fase. `--intro` e o texto da introdução usam o número do arquivo do jogo, que nem sempre é o da fase:
+
+| Fase | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Número | 1 | 2 | 3 | 10 | 11 | 4 | 5 | 6 | 7 | 8 |
+
+No texto, cada linha é uma coluna, e a primeira é a da direita. A fonte não vem no projeto; uma de pincel japonesa de licença livre, como a Yuji Syuku, funciona bem.
 
 ## Requisitos
 
@@ -41,7 +67,7 @@ Ou pela linha de comando:
 python tools/build.py --game "D:\meu-tenchu" --out "D:\saida" --target pc
 ```
 
-`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--hd-text` (briefings e descrições de itens em alta resolução, só Xbox 360; aceita fundos próprios nas seleções de item, de personagem e de fase, ver `tools/make_background.py`), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
+`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--hd-text` (ver **Modo HD** acima), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
 
 A primeira compilação para Xbox 360 monta o compilador, e isso demora bastante. As seguintes são rápidas. Em `auto`, o assistente usa o que já estiver pronto.
 

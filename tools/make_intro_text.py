@@ -3,8 +3,8 @@
 
     python tools/make_intro_text.py text.txt font.ttf N
 
-text.txt has one column per line, the first line being the rightmost column, at most 12
-characters each. N is the game's number of the introduction (1 = first stage). The result,
+text.txt has one column per line, the first line being the rightmost column; columns longer
+than 12 characters are set tighter. N is the game's number of the introduction (1 = first stage). The result,
 mods/intro/textoNNN.raw, takes the place of @95_MOJON.TIM. Neither the text nor the font
 is part of the repository.
 """

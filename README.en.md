@@ -7,7 +7,7 @@
 
 Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**) into C++ and builds a native Windows executable or an Xbox 360 RGH `.xex`.
 
-**This repository contains nothing from the game.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc.
+**This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. The exception is a few short English lines (briefings, stage and item names), typed into the source so that HD mode can redraw them.
 
 ## Features
 
@@ -16,12 +16,38 @@ Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**
 - Xbox button icons in place of the PlayStation ones (optional)
 - Memory card as `.mcr`, saved to the console's storage
 - Controller vibration on Xbox 360 (turn it on in *Options > Feedback*)
+- The game endings (`ENDING.EXE` is recompiled too)
+- HD mode (optional): high resolution text and your own pictures in menus and introductions
 - Plays from the extracted files (a `disc` folder): no `.bin` needed to run
 - **No CD-ROM emulation:** data, music, voices and videos are read straight from the files, with no drive wait
 - Higher quality audio resampling for effects, music and videos (`--linear-audio` restores the old one)
 - Debug menu (optional): invincibility, one-hit kills, unlock all items
 
-This is a work in progress, tested mainly on Mission 1 and on the Xenia Canary emulator.
+This is a work in progress, tested mainly on the Xenia Canary emulator. HD mode and custom pictures have not been tested on a console yet.
+
+## HD mode (optional, Xbox 360 only)
+
+Build with `--hd-text`. Briefings, item names and descriptions, the selection screens, the stage scroll and the titles are redrawn in high resolution; without the option the game looks like the original.
+
+The mode also takes pictures of your own, read from the `mods` folder next to the `.xex`. When a file is missing the game shows its own picture. **No pictures come with the project.** The commands below need `pip install pillow` and write to `dist/xbox360/mods`:
+
+| Replaces | Command |
+|---|---|
+| Item selection background | `python tools/make_background.py room.png` |
+| Character selection background | `python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw` |
+| Stage selection map | `python tools/make_background.py map.png dist/xbox360/mods/fundo_mapa.raw` |
+| Scroll | `python tools/make_background.py scroll.png --scroll` |
+| A stage's photo on the scroll | `python tools/make_background.py photo.png --fase 1` |
+| The picture behind a stage introduction | `python tools/make_background.py photo.png --intro 1` |
+| The Japanese introduction text | `python tools/make_intro_text.py text.txt font.ttf 1` |
+
+`--fase` takes the stage number. `--intro` and the introduction text take the game's file number, which is not always the stage number:
+
+| Stage | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Number | 1 | 2 | 3 | 10 | 11 | 4 | 5 | 6 | 7 | 8 |
+
+In the text file each line is a column, the first being the rightmost. No font for it is included; a freely licensed Japanese brush font such as Yuji Syuku works well.
 
 ## Requirements
 
@@ -41,7 +67,7 @@ Or from the command line:
 python tools/build.py --game "D:\my-tenchu" --out "D:\output" --target pc
 ```
 
-`--target` takes `pc`, `xbox360` or `both`. Other options: `--compiler auto|docker|wsl` (Xbox 360 compiler), `--hd-text` (high resolution briefing and item text, Xbox 360 only; takes your own item, character and stage selection backgrounds, see `tools/make_background.py`), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <bin folder>`.
+`--target` takes `pc`, `xbox360` or `both`. Other options: `--compiler auto|docker|wsl` (Xbox 360 compiler), `--hd-text` (see **HD mode** above), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <bin folder>`.
 
 The first Xbox 360 build creates the compiler, which takes a long time. Later builds are fast. With `auto`, the assistant uses whatever is already set up.
 

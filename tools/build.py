@@ -275,7 +275,7 @@ def main():
     ap.add_argument("--out", help="pasta de saída")
     ap.add_argument("--target", choices=("pc", "xbox360", "both"), default="pc")
     ap.add_argument("--mingw", help="pasta bin do MinGW-w64, se não estiver no PATH")
-    ap.add_argument("--hd-text", action="store_true", help="texto em alta resolução nos briefings e itens (Xbox 360)")
+    ap.add_argument("--hd-text", action="store_true", help="texto em alta resolução e imagens próprias nos menus (Xbox 360)")
     ap.add_argument("--compiler", choices=BACKENDS, default="auto", help="compilador do Xbox 360")
     ap.add_argument("--no-xbox-buttons", action="store_true", help="mantém os botões do PlayStation")
     ap.add_argument("--no-debug-menu", action="store_true", help="remove o menu de debug")
