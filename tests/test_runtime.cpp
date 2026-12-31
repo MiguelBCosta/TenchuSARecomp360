@@ -1,4 +1,5 @@
 #include "gpu/psx_texpack.h"
+#include "gpu/psx_pbr.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
 #include "gte/psx_gte.h"
@@ -1182,6 +1183,31 @@ int main() {
               back[1] == 0xFF090807u && back[2] == 0xFF030201u && back[3] == 0xFF030201u,
               "Texture pack: run-length encoded bottom-up TGA");
         std::remove("texpack_test.tga");
+    }
+
+    // Lighting mod: the frame of a triangle and the directions it hands to the shader.
+    {
+        PsxHwCamera cam = { { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, { 100, 0, 0 }, 300.0f, true };
+        const std::vector<psx_pbr::Light> lamps = { { { 100, 0, 20000 }, 9000 }, { { 100, 0, 3000 }, 9000 } };
+        const psx_pbr::Frame f = psx_pbr::make_frame(cam, lamps);
+        CHECK(f.lantern[0].z == 3000.0f && f.lantern[0].x == 0.0f && f.radius[2] == 0.0f, "Lighting: nearest lantern first, in view space");
+        // a wall facing the camera at z = 4000: u to the right, v downwards
+        const psx_pbr::Vec3 p[3] = { { -100, -100, 4000 }, { 100, -100, 4000 }, { -100, 100, 4000 } };
+        const float u[3] = { 0, 63, 0 }, v[3] = { 0, 0, 63 };
+        psx_pbr::VertexLight out[3];
+        CHECK(psx_pbr::light_triangle(f, p, u, v, out), "Lighting: triangle accepted");
+        // the lantern is 1000 in front of the wall, up and to the right of the lower left corner
+        CHECK(out[2].lantern[0][0] > 0.0f && out[2].lantern[0][1] < 0.0f && out[2].lantern[0][2] > 0.9f && out[2].lantern[0][3] > 0.9f,
+              "Lighting: direction in tangent space");
+        CHECK(out[0].lantern[2][3] == 0.0f, "Lighting: a missing lantern gives nothing");
+        const float same[3] = { 5, 5, 5 };
+        CHECK(!psx_pbr::light_triangle(f, p, same, same, out), "Lighting: no texture direction, no lighting");
+        std::vector<uint32_t> flat(16, 0xFF808080u), slope(16), n;
+        psx_pbr::normal_from_picture(flat.data(), 4, 4, 2.0f, n);
+        CHECK((n[5] & 0xFFFFFFu) == 0x8080FFu, "Lighting: an even picture has a flat normal map");
+        for (int i = 0; i < 16; ++i) slope[i] = 0xFF000000u | (0x404040u * (uint32_t)(i % 4));
+        psx_pbr::normal_from_picture(slope.data(), 4, 4, 2.0f, n);
+        CHECK(((n[5] >> 16) & 255u) < 100u && ((n[5] >> 8) & 255u) == 128u, "Lighting: brighter to the right leans the normal left");
     }
 
     if (g_failures == 0) {

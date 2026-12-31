@@ -51,7 +51,16 @@ inline bool psx_hw_is_flat_sprite(const PsxHwPrim& p) {
     return true;
 }
 
+// The game's camera while it drew the world (lighting mod).
+struct PsxHwCamera {
+    float rot[9];  // world to view, row major
+    float pos[3];  // world position of the eye
+    float h;       // projection distance
+    bool valid;
+};
+
 struct PsxHwSlot {
+    PsxHwCamera camera = {};
     std::vector<PsxHwPrim> prims;
     uint32_t origin_y = 0;
     bool direct_vram_touched = false;

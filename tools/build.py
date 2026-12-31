@@ -134,7 +134,7 @@ def install_hd_pictures(mods, log, env):
     run([sys.executable, "-u", ROOT / "tools" / "install_pictures.py", mods], log, env)
 
 
-def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print, backend="auto", hd_text=False, texture_pack=False):
+def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=print, backend="auto", hd_text=False, texture_pack=False, pbr=False):
     env = dict(os.environ)
     if mingw:
         env["PATH"] = str(pathlib.Path(mingw)) + os.pathsep + env["PATH"]
@@ -163,7 +163,8 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
     flags = ["-DENABLE_XBOX_BUTTON_TEXTURES=%s" % ("ON" if buttons else "OFF"),
              "-DTENCHU_DEBUG_MENU=%s" % ("ON" if debug_menu else "OFF"),
              "-DTENCHU_MOD_HD_TEXT=%s" % ("ON" if hd_text else "OFF"),
-             "-DTENCHU_MOD_TEXTURE_PACK=%s" % ("ON" if texture_pack else "OFF")]
+             "-DTENCHU_MOD_TEXTURE_PACK=%s" % ("ON" if texture_pack else "OFF"),
+             "-DTENCHU_MOD_PBR=%s" % ("ON" if pbr else "OFF")]
 
     if "pc" in targets:
         log("== Compilando para PC (a primeira vez demora alguns minutos)")
@@ -203,6 +204,9 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         extract_game(disc, dest / "disc", log, env)
         if hd_text:
             install_hd_pictures(dest / "mods", log, env)
+        if pbr:
+            (dest / "mods" / "pbr").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / "assets" / "pbr" / "luzes.txt", dest / "mods" / "pbr" / "luzes.txt")
         log("Xbox 360 pronto: copie a pasta %s para o console" % dest)
 
     log("== Concluído.")
@@ -224,6 +228,7 @@ def gui():
     compiler = tk.StringVar(value="auto")
     hd_text = tk.BooleanVar(value=False)
     texture_pack = tk.BooleanVar(value=False)
+    pbr = tk.BooleanVar(value=False)
 
     def folder_row(row, label, var):
         tk.Label(win, text=label, anchor="w").grid(row=row, column=0, sticky="w", padx=8, pady=4)
@@ -245,7 +250,8 @@ def gui():
     for text, var in (("PC (Windows)", pc), ("Xbox 360 (.xex)", x360), ("Botões do Xbox nas telas", buttons),
                       ("Menu de debug", debug),
                       ("Texto HD: briefings e itens (360)", hd_text),
-                      ("Troca de texturas (360)", texture_pack)):
+                      ("Troca de texturas (360)", texture_pack),
+                      ("Iluminação experimental (360)", pbr)):
         tk.Checkbutton(opts, text=text, variable=var).pack(side="left", padx=(0, 14))
     tk.Label(opts, text="Compilador 360:").pack(side="left")
     tk.OptionMenu(opts, compiler, *BACKENDS).pack(side="left")
@@ -264,7 +270,7 @@ def gui():
 
     def work(args):
         try:
-            build(*args[:-3], log=lines.put, backend=args[-3], hd_text=args[-2], texture_pack=args[-1])
+            build(*args[:-4], log=lines.put, backend=args[-4], hd_text=args[-3], texture_pack=args[-2], pbr=args[-1])
         except (BuildError, OSError) as err:
             lines.put("ERRO: %s" % err)
         finally:
@@ -273,7 +279,7 @@ def gui():
     def on_start():
         start.configure(state="disabled")
         targets = [t for t, v in zip(TARGETS, (pc, x360)) if v.get()]
-        args = (game.get(), out.get(), targets, buttons.get(), debug.get(), mingw.get() or None, compiler.get(), hd_text.get(), texture_pack.get())
+        args = (game.get(), out.get(), targets, buttons.get(), debug.get(), mingw.get() or None, compiler.get(), hd_text.get(), texture_pack.get(), pbr.get())
         threading.Thread(target=work, args=(args,), daemon=True).start()
 
     start = tk.Button(win, text="Compilar", command=on_start, width=18)
@@ -290,6 +296,7 @@ def main():
     ap.add_argument("--mingw", help="pasta bin do MinGW-w64, se não estiver no PATH")
     ap.add_argument("--hd-text", action="store_true", help="texto em alta resolução e imagens próprias nos menus (Xbox 360)")
     ap.add_argument("--texture-pack", action="store_true", help="permite capturar e trocar texturas do cenário (Xbox 360)")
+    ap.add_argument("--pbr", action="store_true", help="iluminação experimental com mapas de normal (Xbox 360)")
     ap.add_argument("--compiler", choices=BACKENDS, default="auto", help="compilador do Xbox 360")
     ap.add_argument("--no-xbox-buttons", action="store_true", help="mantém os botões do PlayStation")
     ap.add_argument("--no-debug-menu", action="store_true", help="remove o menu de debug")
@@ -303,7 +310,7 @@ def main():
     try:
         build(args.game, args.out, targets, not args.no_xbox_buttons, not args.no_debug_menu, args.mingw,
               log=lambda line: print(line, flush=True), backend=args.compiler, hd_text=args.hd_text,
-              texture_pack=args.texture_pack)
+              texture_pack=args.texture_pack, pbr=args.pbr)
     except (BuildError, OSError) as err:
         print("ERRO: %s" % err, file=sys.stderr)
         return 1

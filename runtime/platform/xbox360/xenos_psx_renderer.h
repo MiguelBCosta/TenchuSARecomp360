@@ -15,6 +15,9 @@ struct PsxGpu;
 #include <vector>
 #include "gpu/psx_texpack.h"
 #endif
+#if TENCHU_MOD_PBR
+#include "gpu/psx_pbr.h"
+#endif
 
 struct PsxXenosStats {
     uint32_t prims = 0;
@@ -115,7 +118,23 @@ private:
     HdTexSlot hd_sheets_[psx_hd_ui::kSheetCount] = {};
 #if TENCHU_MOD_TEXTURE_PACK
     struct PackRect { uint64_t key = 0; uint32_t gens = 0; int32_t slot = -1; };
-    struct PackTexture { XsdkTexture tex = {}; bool has_stp0 = false; bool has_stp1 = false; };
+    struct PackTexture {
+        XsdkTexture tex = {};
+        bool has_stp0 = false;
+        bool has_stp1 = false;
+#if TENCHU_MOD_PBR
+        XsdkTexture normal = {};
+        bool replaced = false; // a file of the user's, filtered smoothly
+        bool scenery = false;  // large enough to be lit
+#endif
+    };
+#if TENCHU_MOD_PBR
+    XsdkShader pbr_vs_ = {};
+    XsdkShader pbr_ps_ = {};
+    volatile uint32_t* pbr_ring_ = nullptr;
+    uint32_t pbr_ring_addr_ = 0;
+    std::vector<psx_pbr::Light> pbr_lights_;
+#endif
     void pack_init();
     void pack_shutdown();
     int32_t pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect& rect); // replacement, or -1

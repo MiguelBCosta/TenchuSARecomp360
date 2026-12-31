@@ -45,7 +45,19 @@ static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kSta
 #if TENCHU_MOD_TEXTURE_PACK
 static constexpr int32_t kPackTexBase = 100000; // above every other texture id
 static constexpr uint32_t kPackRects = 8192;    // remembered pieces of texture pages (power of two)
+#if TENCHU_MOD_PBR
+static constexpr uint32_t kPackTextures = 2048; // every piece seen gets a normal map
+static constexpr uint32_t kPbrBlockBytes = 6u * 1024u * 1024u;
+struct PbrVertex {
+    float x, y, z, w;
+    float r, g, b, a;
+    float u, v;
+    psx_pbr::VertexLight light;
+};
+static_assert(sizeof(PbrVertex) == 136, "PbrVertex must be 136 bytes");
+#else
 static constexpr uint32_t kPackTextures = 384;  // replacement textures kept loaded
+#endif
 #endif
 
 struct DrawBatch {
@@ -57,6 +69,7 @@ struct DrawBatch {
     uint8_t blend_mode;    // 0=opaque, 1..4=STP 0..3, 5=HD alpha, 6=HD add, 7=HD sub
     uint8_t alpha_mode;    // 0=(0.1,2.0), 1=(0.75,2.0), 2=(0.1,0.75), 3=(0.004,2.0)
     uint8_t depth_mode;    // 0=off, 1=test+write, 2=test only (PGXP 3D geometry only)
+    uint8_t lit;           // 1: vertices are in the lit buffer, drawn with the lighting shaders
 };
 
 // Scratch staging buffers (never on stack).
@@ -588,6 +601,28 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
 void XenosPsxRenderer::pack_init() {
     pack_rects_.assign(kPackRects, PackRect());
     pack_textures_.reserve(kPackTextures);
+#if TENCHU_MOD_PBR
+    static const uint32_t kPbrStride = sizeof(PbrVertex);
+    static const XsdkVertexElement kPbrLayout[] = {
+        { .usage = XSDK_USAGE_POSITION, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 0 },
+        { .usage = XSDK_USAGE_COLOR, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 16 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT2, .offset_bytes = 32 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 1, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 40 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 2, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 56 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 3, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 72 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 4, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 88 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 5, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 104 },
+        { .usage = XSDK_USAGE_TEXCOORD, .usage_index = 6, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 120 },
+    };
+    NTSTATUS st = xsdk_shader_load(&pbr_vs_, psx_pbr_vs_container, sizeof(psx_pbr_vs_container));
+    if (NT_SUCCESS(st)) st = xsdk_shader_load(&pbr_ps_, psx_pbr_ps_container, sizeof(psx_pbr_ps_container));
+    if (NT_SUCCESS(st)) st = xsdk_shader_set_vertex_layout(&pbr_vs_, kPbrLayout, 9, &kPbrStride);
+    pbr_ring_ = NT_SUCCESS(st) ? xsdk_gpu_alloc(kRingBlocks * kPbrBlockBytes) : nullptr;
+    pbr_ring_addr_ = pbr_ring_ ? xsdk_gpu_address(pbr_ring_) : 0u;
+    const bool have_lights = psx_pbr::load_lights("game:\\mods\\pbr\\luzes.txt", pbr_lights_);
+    pal_log("[MOD] lighting: %s, %u lantern positions%s\n", pbr_ring_ ? "ready" : "unavailable",
+            (unsigned)pbr_lights_.size(), have_lights ? "" : " (no mods/pbr/luzes.txt)");
+#endif
     // Capturing is asked for by creating mods/texturas/capturar.txt
     if (FILE* f = std::fopen("game:\\mods\\texturas\\capturar.txt", "rb")) {
         std::fclose(f);
@@ -607,7 +642,16 @@ void XenosPsxRenderer::pack_init() {
 }
 
 void XenosPsxRenderer::pack_shutdown() {
-    for (PackTexture& t : pack_textures_) xsdk_texture_free(&t.tex);
+    for (PackTexture& t : pack_textures_) {
+        xsdk_texture_free(&t.tex);
+#if TENCHU_MOD_PBR
+        xsdk_texture_free(&t.normal);
+#endif
+    }
+#if TENCHU_MOD_PBR
+    if (pbr_ring_) xsdk_gpu_free(pbr_ring_);
+    pbr_ring_ = nullptr;
+#endif
     pack_textures_.clear();
     pack_known_.clear();
     pack_rects_.clear();
@@ -646,6 +690,20 @@ int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rec
         loaded = psx_texpack::read_tga(path, w, h, argb);
     }
     int32_t slot = -1;
+#if TENCHU_MOD_PBR
+    const bool replaced = loaded;
+    if (!loaded && pbr_ring_) { // the original, enlarged without smoothing to a size the console takes
+        std::vector<uint32_t> source;
+        psx_texpack::decode_rect(gpu.vram, rect, source);
+        w = h = 32;
+        while (w < rect.w) w *= 2;
+        while (h < rect.h) h *= 2;
+        argb.resize((size_t)w * h);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) argb[(size_t)y * w + x] = source[(size_t)(y * rect.h / h) * rect.w + x * rect.w / w];
+        loaded = true;
+    }
+#endif
     const bool sizes_ok = w >= 8 && h >= 8 && (w & (w - 1)) == 0 && (h & (h - 1)) == 0;
     if (loaded && !sizes_ok) pal_log("[MOD] %s: width and height must be powers of two\n", path);
     if (loaded && sizes_ok && pack_textures_.size() < kPackTextures) {
@@ -658,9 +716,27 @@ int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rec
             }
             xsdk_texture_upload(&t.tex, 0, argb.data(), (uint32_t)w * 4u);
             xsdk_gpu_invalidate(t.tex.address, t.tex.size_bytes);
+#if TENCHU_MOD_PBR
+            t.replaced = replaced;
+            t.scenery = rect.w >= 32 && rect.h >= 32; // walls, floors, roofs; characters use small pieces
+            std::vector<uint32_t> normal;
+            int nw = 0, nh = 0;
+            std::snprintf(path, sizeof(path), "game:\\mods\\pbr\\%s_n.tga", texels);
+            if (!psx_texpack::read_tga(path, nw, nh, normal) || nw < 32 || nh < 32 || (nw & (nw - 1)) || (nh & (nh - 1))) {
+                psx_pbr::normal_from_picture(argb.data(), w, h, 2.2f, normal);
+                nw = w;
+                nh = h;
+            }
+            if (!NT_SUCCESS(xsdk_texture_create(&t.normal, XSDK_FORMAT_A8R8G8B8, (uint32_t)nw, (uint32_t)nh, 1, true))) {
+                xsdk_texture_free(&t.tex);
+                pack_known_[key] = -1;
+                return -1;
+            }
+            xsdk_texture_upload(&t.normal, 0, normal.data(), (uint32_t)nw * 4u);
+            xsdk_gpu_invalidate(t.normal.address, t.normal.size_bytes);
+#endif
             slot = (int32_t)pack_textures_.size();
             pack_textures_.push_back(t);
-            pal_log("[MOD] %s loaded\n", path);
         }
     }
     pack_known_[key] = slot;
@@ -1062,11 +1138,28 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
         uint32_t batch_count = 0;
         bool tex_used[kTexCacheSlots] = {};
 #if TENCHU_MOD_TEXTURE_PACK
-        const psx_texpack::Rect* pack_rect = nullptr; // set while pushing a replaced primitive
+#endif
+#if TENCHU_MOD_PBR
+        const psx_pbr::VertexLight* lit = nullptr; // set while pushing a primitive the lights reach
+        PbrVertex* const pbr_out = reinterpret_cast<PbrVertex*>(const_cast<uint32_t*>(pbr_ring_ + blk * (kPbrBlockBytes / 4u)));
+        const uint32_t pbr_addr = pbr_ring_addr_ + blk * kPbrBlockBytes;
+        uint32_t pcount = 0;
+        const PsxHwCamera& camera = slot.camera;
+        const psx_pbr::Frame lights = psx_pbr::make_frame(camera, pbr_lights_);
+        const float view_cx = (float)gpu.disp_start_x + 0.5f * (float)psx_w, view_cy = (float)disp_oy + 0.5f * (float)psx_h;
 #endif
 
         auto push_tri_batch = [&](const PsxHwPrim& pr, int32_t tex_idx, uint8_t blend_mode,
                                   uint8_t alpha_mode, bool raw_tex, uint8_t depth_mode) {
+            uint32_t first = vcount;
+            uint8_t is_lit = 0u;
+#if TENCHU_MOD_PBR
+            if (lit) {
+                if (pcount + 3u > kPbrBlockBytes / sizeof(PbrVertex)) return;
+                first = pcount;
+                is_lit = 1u;
+            } else
+#endif
             if (vcount + 3u > kMaxVertsPerBlock) return;
             int32_t sx0 = (int32_t)vp_x + (int32_t)((float)(pr.sc_x1 - gpu.disp_start_x) * sx_scale);
             int32_t sy0 = (int32_t)vp_y + (int32_t)((float)(pr.sc_y1 - disp_oy) * sy_scale);
@@ -1094,16 +1187,16 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 if (prev.tex_idx == tex_idx &&
                     prev.blend_mode == blend_mode &&
                     prev.alpha_mode == alpha_mode &&
-                    prev.depth_mode == depth_mode &&
+                    prev.depth_mode == depth_mode && prev.lit == is_lit &&
                     prev.sc_x == scx && prev.sc_y == scy &&
                     prev.sc_w == scw && prev.sc_h == sch) {
                     prev.vert_count += 3u;
                 } else {
                     if (batch_count >= kMaxBatches) return;
-                    g_batches[batch_count++] = { vcount, 3u, tex_idx, scx, scy, scw, sch, blend_mode, alpha_mode, depth_mode };
+                    g_batches[batch_count++] = { first, 3u, tex_idx, scx, scy, scw, sch, blend_mode, alpha_mode, depth_mode, is_lit };
                 }
             } else {
-                g_batches[batch_count++] = { vcount, 3u, tex_idx, scx, scy, scw, sch, blend_mode, alpha_mode, depth_mode };
+                g_batches[batch_count++] = { first, 3u, tex_idx, scx, scy, scw, sch, blend_mode, alpha_mode, depth_mode, is_lit };
             }
 
             const float uv_norm = 1.0f / 256.0f;
@@ -1151,8 +1244,21 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                     cg = (float)pv.g * (1.0f / 255.0f);
                     cb = (float)pv.b * (1.0f / 255.0f);
                 }
-                vout[vcount++] = { x_clip, y_clip, z_clip, w_clip, cr, cg, cb, 1.0f,
-                                   uf * uv_norm, vf * uv_norm };
+                float out_u = uf * uv_norm, out_v = vf * uv_norm;
+#if TENCHU_MOD_TEXTURE_PACK
+                if (tex_idx >= kPackTexBase) { // the whole replacement covers just this piece of the page
+                    out_u = (float)(pv.u - umin) / (float)std::max(umax - umin, 1);
+                    out_v = (float)(pv.v - vmin) / (float)std::max(vmax - vmin, 1);
+                }
+#endif
+#if TENCHU_MOD_PBR
+                if (lit) {
+                    PbrVertex& o = pbr_out[pcount++];
+                    o = { x_clip, y_clip, z_clip, w_clip, cr, cg, cb, 1.0f, out_u, out_v, lit[i] };
+                    continue;
+                }
+#endif
+                vout[vcount++] = { x_clip, y_clip, z_clip, w_clip, cr, cg, cb, 1.0f, out_u, out_v };
             }
             stats.prims++;
         };
@@ -1494,14 +1600,12 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             bool has_stp0 = tex_cache_[tidx].has_stp0, has_stp1 = tex_cache_[tidx].has_stp1;
 #if TENCHU_MOD_TEXTURE_PACK
             psx_texpack::Rect piece;
-            pack_rect = nullptr;
             // Only the 3D world: menus and pictures are drawn in 2D as many small tiles.
             if ((pr.flags & PSX_HW_PGXP) != 0u && pr.tex_window == 0u && psx_texpack::rect_from_uv(pr.tpage, pr.clut,
                     std::min({ pr.v[0].u, pr.v[1].u, pr.v[2].u }), std::min({ pr.v[0].v, pr.v[1].v, pr.v[2].v }),
                     std::max({ pr.v[0].u, pr.v[1].u, pr.v[2].u }), std::max({ pr.v[0].v, pr.v[1].v, pr.v[2].v }), piece)) {
                 const int32_t slot = pack_lookup(gpu, piece);
                 if (slot >= 0) {
-                    pack_rect = &piece;
                     tidx = kPackTexBase + slot;
                     has_stp0 = pack_textures_[slot].has_stp0;
                     has_stp1 = pack_textures_[slot].has_stp1;
@@ -1509,6 +1613,22 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             }
 #endif
             if ((pr.flags & PSX_HW_PGXP) != 0u) stats.pgxp_prims++;
+#if TENCHU_MOD_PBR
+            psx_pbr::VertexLight corners[3];
+            lit = nullptr;
+            // Solid world surfaces only: shadows, sprites and menus stay as the game drew them.
+            if (tidx >= kPackTexBase && pack_textures_[tidx - kPackTexBase].scenery && !semi && camera.valid && !psx_hw_is_flat_sprite(pr)) {
+                psx_pbr::Vec3 p[3];
+                float tu[3], tv[3];
+                for (int i = 0; i < 3; ++i) {
+                    const float z = pr.v[i].fz;
+                    p[i] = { (pr.v[i].fx - view_cx) * z / camera.h, (pr.v[i].fy - view_cy) * z / camera.h, z };
+                    tu[i] = (float)pr.v[i].u;
+                    tv[i] = (float)pr.v[i].v;
+                }
+                if (psx_pbr::light_triangle(lights, p, tu, tv, corners)) lit = corners;
+            }
+#endif
             if (semi && has_stp0 && has_stp1) {
                 push_tri_batch(pr, tidx, 0u, 1u, raw_tex, dwrite);   // opaque pixels (a=1.0)
                 push_tri_batch(pr, tidx, stp_m, 2u, raw_tex, dtest); // semi-trans pixels (a=0.5)
@@ -1519,6 +1639,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             } else {
                 push_tri_batch(pr, tidx, 0u, 0u, raw_tex, dwrite);
             }
+#if TENCHU_MOD_PBR
+            lit = nullptr;
+#endif
             return false;
         };
 
@@ -1752,10 +1875,38 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
         uint8_t cur_depth = 0;
         int16_t cur_scx = -1, cur_scy = -1, cur_scw = -1, cur_sch = -1;
 
+#if TENCHU_MOD_PBR
+        uint8_t cur_lit = 0;
+        if (pcount) {
+            static const float kAmbient[4] = { 0.74f, 0.74f, 0.80f, 0.0f };
+            static const float kLantern[4] = { 1.15f, 0.62f, 0.26f, 0.0f };
+            static const float kMoon[4] = { 0.18f, 0.26f, 0.46f, 0.0f };
+            static const float kUnpack[4] = { 2.0f, -1.0f, 0.0f, 0.0f };
+            xsdk_gpu_set_pixel_constants(1, kAmbient, 1);
+            xsdk_gpu_set_pixel_constants(2, kLantern, 1);
+            xsdk_gpu_set_pixel_constants(3, kMoon, 1);
+            xsdk_gpu_set_pixel_constants(5, kUnpack, 1);
+            __asm__ volatile("sync" ::: "memory");
+            xsdk_gpu_invalidate(pbr_addr, pcount * sizeof(PbrVertex));
+        }
+#endif
+
         for (uint32_t bi = 0; bi < batch_count; ++bi) {
             const DrawBatch& b = g_batches[bi];
+#if TENCHU_MOD_PBR
+            if (b.lit != cur_lit) { // the two kinds of vertex live in different buffers
+                if (b.lit) xsdk_gpu_set_vertices(0, pbr_addr, pcount * sizeof(PbrVertex));
+                else xsdk_gpu_set_vertices(0, blk_addr, vcount * sizeof(PsxXenosVertex));
+                cur_lit = b.lit;
+                cur_is_tex = -1;
+            }
+#endif
             const int32_t is_tex = (b.tex_idx >= 0) ? 1 : 0;
             if (is_tex != cur_is_tex) {
+#if TENCHU_MOD_PBR
+                if (b.lit) xsdk_gpu_set_shaders(&pbr_vs_, &pbr_ps_);
+                else
+#endif
                 if (is_tex) xsdk_gpu_set_shaders(&tex_vs_, &tex_ps_);
                 else        xsdk_gpu_set_shaders(&untex_vs_, &untex_ps_);
                 cur_is_tex = is_tex;
@@ -1765,7 +1916,13 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
             if (is_tex && b.tex_idx != cur_tex) {
 #if TENCHU_MOD_TEXTURE_PACK
                 if (b.tex_idx >= kPackTexBase) {
+#if TENCHU_MOD_PBR
+                    const PackTexture& t = pack_textures_[b.tex_idx - kPackTexBase];
+                    xsdk_gpu_set_texture(0, &t.tex, t.replaced ? &sampler_linear_ : &sampler_point_);
+                    xsdk_gpu_set_texture(1, &t.normal, &sampler_linear_);
+#else
                     xsdk_gpu_set_texture(0, &pack_textures_[b.tex_idx - kPackTexBase].tex, &sampler_linear_);
+#endif
                 } else
 #endif
                 if (b.tex_idx == kHdBadgeTexId) {

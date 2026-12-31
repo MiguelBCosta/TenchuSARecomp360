@@ -94,6 +94,7 @@ struct PsxGpu {
 
     // World-to-camera rotation (row major), captured each frame for TENCHU_MOD_3D_ITEMS.
     float view_rot[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    PsxHwCamera camera = {}; // latest camera of the world, for TENCHU_MOD_PBR
     void write_gp0(uint32_t val);
     void write_gp0_addr(uint32_t val, uint32_t ram_addr);
     void write_gp1(uint32_t val);

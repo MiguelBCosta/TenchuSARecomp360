@@ -117,6 +117,20 @@ static bool hook_world_block_loop(PsxContext& ctx) {
     }
 #endif
 
+#if TENCHU_MOD_PBR
+    if (ctx.gpu) { // rotation from the GTE, eye position from the camera struct
+        const uint32_t* cr = ctx.gte->cr;
+        const int32_t m[9] = { s16_lo(cr[0]), s16_hi(cr[0]), s16_lo(cr[1]), s16_hi(cr[1]), s16_lo(cr[2]),
+                               s16_hi(cr[2]), s16_lo(cr[3]), s16_hi(cr[3]), s16_lo(cr[4]) };
+        PsxHwCamera& cam = ctx.gpu->camera;
+        for (int i = 0; i < 9; ++i) cam.rot[i] = (float)m[i] * (1.0f / 4096.0f);
+        for (int i = 0; i < 3; ++i) cam.pos[i] = (float)(int32_t)psx_read32(ctx, 0x800B5CD8u + i * 4u);
+        const uint32_t h = cr[26] & 0xFFFFu;
+        cam.h = h ? (float)h : 300.0f;
+        cam.valid = true;
+    }
+#endif
+
     // Copy camera/world struct (8 words) from 0x800B5CD8 to scratchpad 0x1F800038.
     for (uint32_t i = 0; i < 8u; ++i) {
         uint32_t w = psx_read32(ctx, 0x800B5CD8u + i * 4u);

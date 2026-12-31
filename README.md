@@ -71,6 +71,14 @@ A transparência segue a do PS1: alfa 0 é invisível, 128 é semitransparente e
 
 As imagens capturadas são do jogo: não as distribua.
 
+## Iluminação experimental (opcional, só Xbox 360)
+
+Compile com `--pbr` (liga junto a troca de texturas). É um **teste**, não um PBR completo: cada textura do cenário ganha um mapa de normal, e três lanternas mais o luar iluminam paredes, pisos e telhados, com um brilho especular simples. A luz pintada pelo jogo continua por baixo.
+
+- **Lanternas:** posições em `mods/pbr/luzes.txt` (`x y z raio`, em unidades do jogo, y para baixo). O arquivo que acompanha o projeto (`assets/pbr/luzes.txt`) é da **fase 1**; nas outras fases só o luar atua.
+- **Mapas de normal:** gerados automaticamente a partir do brilho de cada textura. Para usar o seu, salve `mods/pbr/<desenho>_n.tga`, com o nome da primeira parte da textura capturada.
+- **Limites:** sem sombras; as normais do cenário são por triângulo; personagens e peças pequenas não recebem a luz. Não testado num console.
+
 ## Requisitos
 
 | Para | Instale |

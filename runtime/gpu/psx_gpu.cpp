@@ -894,11 +894,13 @@ void PsxGpu::draw_poly(uint8_t op) {
         pr.v[0] = make_v(0);
         pr.v[1] = make_v(1);
         pr.v[2] = make_v(2);
+        if (use_pgxp) hw_slots[slot].camera = camera; // what this list was drawn with
         hw_slots[slot].prims.push_back(pr);
         if (quad) {
             pr.v[0] = make_v(1);
             pr.v[1] = make_v(2);
             pr.v[2] = make_v(3);
+            if (use_pgxp) hw_slots[slot].camera = camera; // what this list was drawn with
             hw_slots[slot].prims.push_back(pr);
         }
         draw_prims++;

@@ -11,6 +11,10 @@ option(TENCHU_DEBUG_MENU "Developer debug menu (immortal, one-hit-kill); open wi
 option(TENCHU_MOD_3D_ITEMS "Draw pickups as 3D models instead of the original flat icons" OFF)
 option(TENCHU_MOD_HD_TEXT "Redraw text pictures with a high resolution font (Xbox 360: briefings and item descriptions)" OFF)
 option(TENCHU_MOD_TEXTURE_PACK "Save the game's textures and replace them with files from mods (Xbox 360)" OFF)
+option(TENCHU_MOD_PBR "Experimental: normal maps and lanterns on the scenery (Xbox 360; turns the texture pack on)" OFF)
+if(TENCHU_MOD_PBR)
+    set(TENCHU_MOD_TEXTURE_PACK ON)
+endif()
 set(TENCHU_BIN "" CACHE FILEPATH "Optional path to Tenchu (USA v1.1) .bin for Xbox button patch verification")
 
 # Portable PS1 Runtime
@@ -20,6 +24,7 @@ set(RUNTIME_SOURCES
     runtime/gpu/psx_gpu.cpp
     runtime/gpu/psx_hd_ui.cpp
     runtime/gpu/psx_texpack.cpp
+    runtime/gpu/psx_pbr.cpp
     runtime/debug/tenchu_debug.cpp
     runtime/gte/psx_gte.cpp
     runtime/gte/psx_pgxp.cpp
@@ -117,6 +122,12 @@ if(TENCHU_MOD_TEXTURE_PACK)
     target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_TEXTURE_PACK=1)
 else()
     target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_TEXTURE_PACK=0)
+endif()
+
+if(TENCHU_MOD_PBR)
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_PBR=1)
+else()
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_PBR=0)
 endif()
 
 if(TENCHU_MOD_3D_ITEMS AND NOT EXISTS "${CMAKE_SOURCE_DIR}/runtime/mods/items_3d_data.inc")
