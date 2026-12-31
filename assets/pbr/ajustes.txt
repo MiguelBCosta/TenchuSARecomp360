@@ -1,0 +1,16 @@
+# Ajustes da iluminacao experimental. Copie para mods/pbr/ajustes.txt ao lado do .xex.
+# Cores e alcance mudam com o jogo rodando; relevo e brilho valem ao abrir o jogo.
+# Os numeros abaixo sao os padroes.
+
+# luz que chega a tudo (R G B; 1 = como o jogo pintou)
+ambiente 0.72 0.72 0.78
+# cor e forca das lanternas
+lanterna 1.45 0.82 0.36
+# cor e forca do luar
+lua 0.20 0.29 0.52
+# multiplica o alcance das lanternas
+alcance 1.3
+# multiplica a profundidade do relevo
+relevo 1.0
+# multiplica o brilho especular
+brilho 1.0

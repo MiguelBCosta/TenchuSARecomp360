@@ -134,6 +134,8 @@ private:
     volatile uint32_t* pbr_ring_ = nullptr;
     uint32_t pbr_ring_addr_ = 0;
     std::vector<psx_pbr::Light> pbr_lights_;
+    psx_pbr::Settings pbr_settings_;
+    bool pbr_adjust_ = false; // mods/pbr/ajustes.txt exists
 #endif
     void pack_init();
     void pack_shutdown();

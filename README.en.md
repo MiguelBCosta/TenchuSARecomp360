@@ -76,7 +76,8 @@ The captured pictures belong to the game: do not distribute them.
 Build with `--pbr` (it turns texture replacement on too). It is a **test**, not full PBR: each scenery texture gets a normal map, and three lanterns plus the moon light walls, floors and roofs, with a simple specular highlight. The light the game painted stays underneath.
 
 - **Lanterns:** places in `mods/pbr/luzes.txt` (`x y z radius`, in game units, y pointing down). The file shipped with the project (`assets/pbr/luzes.txt`) is for **stage 1**; in other stages only the moonlight acts.
-- **Normal maps:** made automatically from the brightness of each texture. To use your own, save `mods/pbr/<picture>_n.tga`, named after the first part of the captured texture.
+- **Tuning:** `mods/pbr/ajustes.txt` (a template is in `assets/pbr`; its comments are in Portuguese) sets ambient light, the colour and strength of lanterns and moon, and their reach, **while the game runs**; relief (`relevo`) and highlights (`brilho`) apply when the game starts.
+- **Normal maps:** made automatically. The material is guessed from colours and grain: stone gets deep joints, wood gets grain and seams, plaster and paper stay almost flat. To use your own, save `mods/pbr/<picture>_n.tga`, named after the first part of the captured texture.
 - **Limits:** no shadows; scenery normals are per triangle; characters and small pieces are not lit. Not tested on a console.
 
 ## Requirements

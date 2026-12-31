@@ -207,6 +207,9 @@ def build(game, out, targets, buttons=True, debug_menu=True, mingw=None, log=pri
         if pbr:
             (dest / "mods" / "pbr").mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / "assets" / "pbr" / "luzes.txt", dest / "mods" / "pbr" / "luzes.txt")
+            tune = dest / "mods" / "pbr" / "ajustes.txt"
+            if not tune.exists():  # keep what the person has already tuned
+                shutil.copy2(ROOT / "assets" / "pbr" / "ajustes.txt", tune)
         log("Xbox 360 pronto: copie a pasta %s para o console" % dest)
 
     log("== Concluído.")

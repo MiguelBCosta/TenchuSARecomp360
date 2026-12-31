@@ -622,6 +622,8 @@ void XenosPsxRenderer::pack_init() {
     const bool have_lights = psx_pbr::load_lights("game:\\mods\\pbr\\luzes.txt", pbr_lights_);
     pal_log("[MOD] lighting: %s, %u lantern positions%s\n", pbr_ring_ ? "ready" : "unavailable",
             (unsigned)pbr_lights_.size(), have_lights ? "" : " (no mods/pbr/luzes.txt)");
+    pbr_adjust_ = psx_pbr::load_settings("game:\\mods\\pbr\\ajustes.txt", pbr_settings_);
+    if (pbr_adjust_) pal_log("[MOD] lighting: mods/pbr/ajustes.txt loaded\n");
 #endif
     // Capturing is asked for by creating mods/texturas/capturar.txt
     if (FILE* f = std::fopen("game:\\mods\\texturas\\capturar.txt", "rb")) {
@@ -723,9 +725,11 @@ int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rec
             int nw = 0, nh = 0;
             std::snprintf(path, sizeof(path), "game:\\mods\\pbr\\%s_n.tga", texels);
             if (!psx_texpack::read_tga(path, nw, nh, normal) || nw < 32 || nh < 32 || (nw & (nw - 1)) || (nh & (nh - 1))) {
-                psx_pbr::normal_from_picture(argb.data(), w, h, 2.2f, normal);
-                nw = w;
-                nh = h;
+                psx_pbr::normal_from_picture(argb.data(), w, h, pbr_settings_.relief, normal, nw, nh);
+                for (uint32_t& p : normal) { // alpha: how shiny the texel is
+                    const float shine = (float)(p >> 24) * pbr_settings_.shine;
+                    p = (p & 0x00FFFFFFu) | ((uint32_t)(shine > 255.0f ? 255.0f : shine) << 24);
+                }
             }
             if (!NT_SUCCESS(xsdk_texture_create(&t.normal, XSDK_FORMAT_A8R8G8B8, (uint32_t)nw, (uint32_t)nh, 1, true))) {
                 xsdk_texture_free(&t.tex);
@@ -1145,7 +1149,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
         const uint32_t pbr_addr = pbr_ring_addr_ + blk * kPbrBlockBytes;
         uint32_t pcount = 0;
         const PsxHwCamera& camera = slot.camera;
-        const psx_pbr::Frame lights = psx_pbr::make_frame(camera, pbr_lights_);
+        // ajustes.txt is read again now and then, so that it can be tuned while the game runs
+        if (pbr_adjust_ && (render_gen_ % 120u) == 0u) psx_pbr::load_settings("game:\\mods\\pbr\\ajustes.txt", pbr_settings_);
+        const psx_pbr::Frame lights = psx_pbr::make_frame(camera, pbr_lights_, pbr_settings_.range);
         const float view_cx = (float)gpu.disp_start_x + 0.5f * (float)psx_w, view_cy = (float)disp_oy + 0.5f * (float)psx_h;
 #endif
 
@@ -1878,9 +1884,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
 #if TENCHU_MOD_PBR
         uint8_t cur_lit = 0;
         if (pcount) {
-            static const float kAmbient[4] = { 0.74f, 0.74f, 0.80f, 0.0f };
-            static const float kLantern[4] = { 1.15f, 0.62f, 0.26f, 0.0f };
-            static const float kMoon[4] = { 0.18f, 0.26f, 0.46f, 0.0f };
+            const float kAmbient[4] = { pbr_settings_.ambient[0], pbr_settings_.ambient[1], pbr_settings_.ambient[2], 0.0f };
+            const float kLantern[4] = { pbr_settings_.lantern[0], pbr_settings_.lantern[1], pbr_settings_.lantern[2], 0.0f };
+            const float kMoon[4] = { pbr_settings_.moon[0], pbr_settings_.moon[1], pbr_settings_.moon[2], 0.0f };
             static const float kUnpack[4] = { 2.0f, -1.0f, 0.0f, 0.0f };
             xsdk_gpu_set_pixel_constants(1, kAmbient, 1);
             xsdk_gpu_set_pixel_constants(2, kLantern, 1);

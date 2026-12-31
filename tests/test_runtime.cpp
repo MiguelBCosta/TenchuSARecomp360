@@ -1203,11 +1203,31 @@ int main() {
         const float same[3] = { 5, 5, 5 };
         CHECK(!psx_pbr::light_triangle(f, p, same, same, out), "Lighting: no texture direction, no lighting");
         std::vector<uint32_t> flat(16, 0xFF808080u), slope(16), n;
-        psx_pbr::normal_from_picture(flat.data(), 4, 4, 2.0f, n);
-        CHECK((n[5] & 0xFFFFFFu) == 0x8080FFu, "Lighting: an even picture has a flat normal map");
-        for (int i = 0; i < 16; ++i) slope[i] = 0xFF000000u | (0x404040u * (uint32_t)(i % 4));
-        psx_pbr::normal_from_picture(slope.data(), 4, 4, 2.0f, n);
-        CHECK(((n[5] >> 16) & 255u) < 100u && ((n[5] >> 8) & 255u) == 128u, "Lighting: brighter to the right leans the normal left");
+        int nw = 0, nh = 0;
+        psx_pbr::normal_from_picture(flat.data(), 4, 4, 1.0f, n, nw, nh);
+        CHECK(nw == 8 && nh == 8 && ((n[27] >> 16) & 255u) - 127u <= 1u && ((n[27] >> 8) & 255u) - 127u <= 1u && (n[27] & 255u) == 255u, "Lighting: an even picture has a flat normal map, twice the size");
+        // boards: dark gaps between brown planks standing side by side
+        std::vector<uint32_t> boards(32 * 32);
+        for (int i = 0; i < 32 * 32; ++i) boards[i] = (i % 32) % 8 == 0 ? 0xFF1E140Au : 0xFF6E5032u;
+        CHECK(psx_pbr::classify(boards.data(), 32, 32) == psx_pbr::Material::Wood, "Lighting: brown lined picture is wood");
+        CHECK(psx_pbr::classify(flat.data(), 4, 4) == psx_pbr::Material::Stone &&
+              psx_pbr::classify(std::vector<uint32_t>(16, 0xFFE0E0D8u).data(), 4, 4) == psx_pbr::Material::Smooth,
+              "Lighting: grey is stone, pale is smooth");
+        psx_pbr::normal_from_picture(boards.data(), 32, 32, 1.0f, n, nw, nh);
+        const uint32_t left = (n[32 * nw + 19] >> 16) & 255u, right = (n[32 * nw + 14] >> 16) & 255u;
+        CHECK(left != right && ((n[32 * nw + 19] >> 8) & 255u) == 128u, "Lighting: relief lies across the grain only");
+
+        psx_pbr::Settings tune;
+        FILE* f2 = std::fopen("pbr_test.txt", "wb");
+        std::fputs("# comment\nalcance 2\nlanterna 1 2 3\nlua 9 9\n", f2);
+        std::fclose(f2);
+        CHECK(psx_pbr::load_settings("pbr_test.txt", tune) && tune.range == 2.0f && tune.lantern[2] == 3.0f &&
+              tune.moon[0] == psx_pbr::Settings().moon[0], "Lighting: settings file, incomplete lines ignored");
+        std::remove("pbr_test.txt");
+        const std::vector<psx_pbr::Light> many = { { { 100, 0, 3000 }, 9000 }, { { 100, 0, 4000 }, 9000 },
+                                                   { { 100, 0, 5000 }, 9000 }, { { 100, 0, 5000 }, 9000 } };
+        CHECK(psx_pbr::make_frame(cam, many).weight[2] == 0.0f && psx_pbr::make_frame(cam, lamps).weight[2] == 1.0f,
+              "Lighting: the third lantern fades before a fourth takes its place");
     }
 
     if (g_failures == 0) {
