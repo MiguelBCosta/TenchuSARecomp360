@@ -15,6 +15,10 @@
 #include <cstring>
 #include <cstdio>
 #include <vector>
+#if TENCHU_MOD_TEXTURE_PACK
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
 
 struct PsxXenosVertex {
     float x, y, z, w;
@@ -36,6 +40,12 @@ static constexpr int32_t kHdCustomBgTexId = kHdBeamTexId + 1; // two: replacemen
 #if TENCHU_MOD_HD_TEXT // the counts only exist with the mod
 static constexpr int32_t kHdStageTexId = kHdCustomBgTexId + psx_hd_ui::kBackgroundCount; // stage selection pictures
 static constexpr int32_t kHdItemTexId = kHdStageTexId + (int32_t)psx_hd_ui::kStageArtCount; // one per item description
+#endif
+
+#if TENCHU_MOD_TEXTURE_PACK
+static constexpr int32_t kPackTexBase = 100000; // above every other texture id
+static constexpr uint32_t kPackRects = 8192;    // remembered pieces of texture pages (power of two)
+static constexpr uint32_t kPackTextures = 384;  // replacement textures kept loaded
 #endif
 
 struct DrawBatch {
@@ -324,6 +334,9 @@ bool XenosPsxRenderer::init(uint32_t disp_w, uint32_t disp_h) {
     }
 #endif
 
+#if TENCHU_MOD_TEXTURE_PACK
+    pack_init();
+#endif
     ready_ = true;
     pal_log("[X360 HW] Xenos 720p renderer ready (%ux%u, 4:3 centered, %u tex cache slots, HD UI=%d)\n",
             (unsigned)disp_w_, (unsigned)disp_h_, (unsigned)kTexCacheSlots, hd_badges_ready_ ? 1 : 0);
@@ -331,6 +344,9 @@ bool XenosPsxRenderer::init(uint32_t disp_w, uint32_t disp_h) {
 }
 
 void XenosPsxRenderer::shutdown() {
+#if TENCHU_MOD_TEXTURE_PACK
+    pack_shutdown();
+#endif
     if (vring_) {
         (void)xsdk_gpu_wait(xsdk_gpu_fence(), 500);
     }
@@ -567,6 +583,122 @@ int32_t XenosPsxRenderer::get_or_upload_tex(const PsxGpu& gpu, uint16_t tpage, u
     stats.tex_uploads++;
     return victim_idx;
 }
+
+#if TENCHU_MOD_TEXTURE_PACK
+void XenosPsxRenderer::pack_init() {
+    pack_rects_.assign(kPackRects, PackRect());
+    pack_textures_.reserve(kPackTextures);
+    // Capturing is asked for by creating mods/texturas/capturar.txt
+    if (FILE* f = std::fopen("game:\\mods\\texturas\\capturar.txt", "rb")) {
+        std::fclose(f);
+        static const char* const kDirs[] = { "game:\\mods\\texturas\\capturadas", "hdd:\\TenchuRecomp\\texturas" };
+        (void)mkdir("hdd:\\TenchuRecomp", 0777);
+        for (const char* dir : kDirs) {
+            (void)mkdir(dir, 0777);
+            const std::string probe = std::string(dir) + "\\lista.txt";
+            if (FILE* p = std::fopen(probe.c_str(), "ab")) {
+                std::fclose(p);
+                pack_capture_dir_ = dir;
+                break;
+            }
+        }
+        pal_log("[MOD] texture capture: %s\n", pack_capture_dir_.empty() ? "no writable folder" : pack_capture_dir_.c_str());
+    }
+}
+
+void XenosPsxRenderer::pack_shutdown() {
+    for (PackTexture& t : pack_textures_) xsdk_texture_free(&t.tex);
+    pack_textures_.clear();
+    pack_known_.clear();
+    pack_rects_.clear();
+}
+
+// The replacement of one piece of texture, loading (and saving, when capturing) it the first time.
+int32_t XenosPsxRenderer::pack_resolve(const PsxGpu& gpu, const psx_texpack::Rect& rect) {
+    const psx_texpack::Hash hash = psx_texpack::hash_rect(gpu.vram, rect);
+    const uint64_t key = hash.texels ^ (hash.palette * 0x9E3779B97F4A7C15ull);
+    const auto found = pack_known_.find(key);
+    if (found != pack_known_.end()) return found->second;
+
+    char texels[17], name[40], path[128];
+    std::snprintf(texels, sizeof(texels), "%08x%08x", (unsigned)(hash.texels >> 32), (unsigned)hash.texels);
+    std::snprintf(name, sizeof(name), "%s_%08x", texels, (unsigned)(hash.palette ^ (hash.palette >> 32)));
+    std::vector<uint32_t> argb;
+    if (!pack_capture_dir_.empty()) {
+        psx_texpack::decode_rect(gpu.vram, rect, argb);
+        std::snprintf(path, sizeof(path), "%s\\%s.tga", pack_capture_dir_.c_str(), name);
+        if (psx_texpack::write_tga(path, rect.w, rect.h, argb.data())) {
+            const std::string list = pack_capture_dir_ + "\\lista.txt";
+            if (FILE* f = std::fopen(list.c_str(), "ab")) {
+                std::fprintf(f, "%s %dx%d page %04x palette %04x at %d,%d\n", name, rect.w, rect.h,
+                             (unsigned)rect.tpage, (unsigned)rect.clut, rect.u0, rect.v0);
+                std::fclose(f);
+            }
+        }
+    }
+
+    // This palette's own file first, then one that serves every palette of the picture.
+    int w = 0, h = 0;
+    std::snprintf(path, sizeof(path), "game:\\mods\\texturas\\%s.tga", name);
+    bool loaded = psx_texpack::read_tga(path, w, h, argb);
+    if (!loaded) {
+        std::snprintf(path, sizeof(path), "game:\\mods\\texturas\\%s.tga", texels);
+        loaded = psx_texpack::read_tga(path, w, h, argb);
+    }
+    int32_t slot = -1;
+    const bool sizes_ok = w >= 8 && h >= 8 && (w & (w - 1)) == 0 && (h & (h - 1)) == 0;
+    if (loaded && !sizes_ok) pal_log("[MOD] %s: width and height must be powers of two\n", path);
+    if (loaded && sizes_ok && pack_textures_.size() < kPackTextures) {
+        PackTexture t = {};
+        if (NT_SUCCESS(xsdk_texture_create(&t.tex, XSDK_FORMAT_A8R8G8B8, (uint32_t)w, (uint32_t)h, 1, true))) {
+            for (const uint32_t p : argb) {
+                const uint32_t a = p >> 24;
+                if (a >= 0xC0u) t.has_stp0 = true;
+                else if (a >= 0x40u) t.has_stp1 = true;
+            }
+            xsdk_texture_upload(&t.tex, 0, argb.data(), (uint32_t)w * 4u);
+            xsdk_gpu_invalidate(t.tex.address, t.tex.size_bytes);
+            slot = (int32_t)pack_textures_.size();
+            pack_textures_.push_back(t);
+            pal_log("[MOD] %s loaded\n", path);
+        }
+    }
+    pack_known_[key] = slot;
+    return slot;
+}
+
+// Hashing is repeated only when the video memory behind a piece has been written to.
+int32_t XenosPsxRenderer::pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect& rect) {
+    const uint32_t depth = (rect.tpage >> 7) & 3u;
+    const uint32_t tx = rect.tpage & 15u, ty = (rect.tpage >> 4) & 1u;
+    const uint32_t span = depth == 0 ? 1u : depth == 1 ? 2u : 4u;
+    const uint32_t clut = depth < 2 ? rect.clut : 0u;
+    const uint64_t key = (uint64_t)(rect.tpage & 0x19Fu) | ((uint64_t)clut << 9) | ((uint64_t)rect.u0 << 25) |
+                         ((uint64_t)rect.v0 << 33) | ((uint64_t)rect.w << 41) | ((uint64_t)rect.h << 50) | (1ull << 63);
+    uint32_t gens = depth < 2 ? gpu.clut_row_gen[(rect.clut >> 6) & 511u] : 0u;
+    for (uint32_t i = 0; i < span; ++i) gens = gens * 1000003u + gpu.page_gen[ty * 16u + ((tx + i) & 15u)];
+
+    uint32_t h = (uint32_t)((key * 0x9E3779B97F4A7C15ull) >> 40) & (kPackRects - 1u);
+    for (uint32_t probe = 0; probe < 32u; ++probe, h = (h + 1u) & (kPackRects - 1u)) {
+        PackRect& r = pack_rects_[h];
+        if (r.key == key) {
+            // While an old list is redrawn (hold_textures_) video memory may hold something else.
+            if (r.gens != gens && !hold_textures_) {
+                r.gens = gens;
+                r.slot = pack_resolve(gpu, rect);
+            }
+            return r.slot;
+        }
+        if (r.key == 0) break;
+    }
+    if (hold_textures_) return -1;
+    PackRect& r = pack_rects_[h]; // a free place, or the last one looked at
+    r.key = key;
+    r.gens = gens;
+    r.slot = pack_resolve(gpu, rect);
+    return r.slot;
+}
+#endif
 
 #if TENCHU_MOD_HD_TEXT
 // Old pictures stay in video memory after their screen is gone, so each place is asked about on
@@ -929,6 +1061,9 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
 
         uint32_t batch_count = 0;
         bool tex_used[kTexCacheSlots] = {};
+#if TENCHU_MOD_TEXTURE_PACK
+        const psx_texpack::Rect* pack_rect = nullptr; // set while pushing a replaced primitive
+#endif
 
         auto push_tri_batch = [&](const PsxHwPrim& pr, int32_t tex_idx, uint8_t blend_mode,
                                   uint8_t alpha_mode, bool raw_tex, uint8_t depth_mode) {
@@ -981,7 +1116,11 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 umin = std::min<int32_t>(umin, pr.v[i].u); umax = std::max<int32_t>(umax, pr.v[i].u);
                 vmin = std::min<int32_t>(vmin, pr.v[i].v); vmax = std::max<int32_t>(vmax, pr.v[i].v);
             }
+#if TENCHU_MOD_TEXTURE_PACK
+            const float uv_eps = (tex_idx >= 0 && tex_idx < kPackTexBase) ? 0.03f : 0.0f;
+#else
             const float uv_eps = (tex_idx >= 0) ? 0.03f : 0.0f;
+#endif
             for (int i = 0; i < 3; ++i) {
                 const PsxHwVert& pv = pr.v[i];
                 float uf = (float)pv.u, vf = (float)pv.v;
@@ -1352,12 +1491,28 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 tex_used[tidx] = true;
                 g_used_tex_indices[used_tex_count++] = (uint32_t)tidx;
             }
-            const TexEntry& te = tex_cache_[tidx];
+            bool has_stp0 = tex_cache_[tidx].has_stp0, has_stp1 = tex_cache_[tidx].has_stp1;
+#if TENCHU_MOD_TEXTURE_PACK
+            psx_texpack::Rect piece;
+            pack_rect = nullptr;
+            // Only the 3D world: menus and pictures are drawn in 2D as many small tiles.
+            if ((pr.flags & PSX_HW_PGXP) != 0u && pr.tex_window == 0u && psx_texpack::rect_from_uv(pr.tpage, pr.clut,
+                    std::min({ pr.v[0].u, pr.v[1].u, pr.v[2].u }), std::min({ pr.v[0].v, pr.v[1].v, pr.v[2].v }),
+                    std::max({ pr.v[0].u, pr.v[1].u, pr.v[2].u }), std::max({ pr.v[0].v, pr.v[1].v, pr.v[2].v }), piece)) {
+                const int32_t slot = pack_lookup(gpu, piece);
+                if (slot >= 0) {
+                    pack_rect = &piece;
+                    tidx = kPackTexBase + slot;
+                    has_stp0 = pack_textures_[slot].has_stp0;
+                    has_stp1 = pack_textures_[slot].has_stp1;
+                }
+            }
+#endif
             if ((pr.flags & PSX_HW_PGXP) != 0u) stats.pgxp_prims++;
-            if (semi && te.has_stp0 && te.has_stp1) {
+            if (semi && has_stp0 && has_stp1) {
                 push_tri_batch(pr, tidx, 0u, 1u, raw_tex, dwrite);   // opaque pixels (a=1.0)
                 push_tri_batch(pr, tidx, stp_m, 2u, raw_tex, dtest); // semi-trans pixels (a=0.5)
-            } else if (semi && te.has_stp1 && !te.has_stp0) {
+            } else if (semi && has_stp1 && !has_stp0) {
                 push_tri_batch(pr, tidx, stp_m, 0u, raw_tex, dtest);
             } else if (semi) {
                 push_tri_batch(pr, tidx, 0u, 0u, raw_tex, dtest);
@@ -1608,6 +1763,11 @@ void XenosPsxRenderer::render_frame(PsxGpu& gpu, uint32_t resolve_addr, uint32_t
                 cur_alpha = 255;
             }
             if (is_tex && b.tex_idx != cur_tex) {
+#if TENCHU_MOD_TEXTURE_PACK
+                if (b.tex_idx >= kPackTexBase) {
+                    xsdk_gpu_set_texture(0, &pack_textures_[b.tex_idx - kPackTexBase].tex, &sampler_linear_);
+                } else
+#endif
                 if (b.tex_idx == kHdBadgeTexId) {
                     xsdk_gpu_set_texture(0, &hd_badges_tex_, &sampler_linear_);
 #if TENCHU_MOD_HD_TEXT

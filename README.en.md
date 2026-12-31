@@ -57,6 +57,20 @@ To use pictures of your own instead, run the commands below, which write to `dis
 
 In the text file each line is a column, the first being the rightmost. No font for it is included; a freely licensed Japanese brush font such as Yuji Syuku works well.
 
+## Texture replacement (optional, Xbox 360 only)
+
+Build with `--texture-pack`. The game then recognises each texture of the 3D scenery by its contents and uses your version when there is a file with its name. Menus and 2D pictures are left out (they belong to HD mode).
+
+1. **Capture:** create the file `mods/texturas/capturar.txt` next to the `.xex` and play. Every texture seen is saved in `mods/texturas/capturadas` as TGA, and `lista.txt` gives the size and origin of each. On a console whose game folder is read-only they go to `hdd:\TenchuRecomp\texturas`. Delete `capturar.txt` afterwards.
+2. **Edit:** change the picture in any editor and save it as a **32 or 24-bit TGA** in `mods/texturas`, under the same name. Width and height must be powers of two (64, 128, 256...), up to 1024; it can be much larger than the original.
+3. **Play:** your file takes the place of the original.
+
+The name has two parts, `picture_palette.tga`. The game reuses a picture with different palettes: a file named with the first part only (`picture.tga`) serves them all.
+
+Transparency follows the PS1: alpha 0 is invisible, 128 is semi-transparent and 255 is solid.
+
+The captured pictures belong to the game: do not distribute them.
+
 ## Requirements
 
 | For | Install |

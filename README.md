@@ -57,6 +57,20 @@ Para trocar por imagens suas, use os comandos abaixo, que gravam em `dist/xbox36
 
 No texto, cada linha é uma coluna, e a primeira é a da direita. A fonte não vem no projeto; uma de pincel japonesa de licença livre, como a Yuji Syuku, funciona bem.
 
+## Troca de texturas (opcional, só Xbox 360)
+
+Compile com `--texture-pack`. O jogo passa a reconhecer cada textura do cenário 3D pelo conteúdo e usa a sua versão quando houver um arquivo com o nome dela. Menus e imagens 2D ficam de fora (são do modo HD).
+
+1. **Capturar:** crie o arquivo `mods/texturas/capturar.txt` ao lado do `.xex` e jogue. Cada textura vista é salva em `mods/texturas/capturadas` como TGA, e `lista.txt` diz o tamanho e a origem de cada uma. No console, se a pasta do jogo for só de leitura, vão para `hdd:\TenchuRecomp\texturas`. Depois, apague `capturar.txt`.
+2. **Editar:** altere a imagem em qualquer editor e salve como **TGA de 32 ou 24 bits** em `mods/texturas`, com o mesmo nome. Largura e altura devem ser potências de dois (64, 128, 256...), até 1024; pode ser bem maior que a original.
+3. **Jogar:** a substituta entra no lugar da original.
+
+O nome tem duas partes, `desenho_paleta.tga`. O jogo usa o mesmo desenho com paletas diferentes: um arquivo só com a primeira parte (`desenho.tga`) vale para todas elas.
+
+A transparência segue a do PS1: alfa 0 é invisível, 128 é semitransparente e 255 é sólido.
+
+As imagens capturadas são do jogo: não as distribua.
+
 ## Requisitos
 
 | Para | Instale |

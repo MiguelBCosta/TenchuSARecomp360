@@ -10,6 +10,7 @@ option(ENABLE_XBOX_BUTTON_TEXTURES "Replace PlayStation button icon textures wit
 option(TENCHU_DEBUG_MENU "Developer debug menu (immortal, one-hit-kill); open with L1+R1+SELECT" ON)
 option(TENCHU_MOD_3D_ITEMS "Draw pickups as 3D models instead of the original flat icons" OFF)
 option(TENCHU_MOD_HD_TEXT "Redraw text pictures with a high resolution font (Xbox 360: briefings and item descriptions)" OFF)
+option(TENCHU_MOD_TEXTURE_PACK "Save the game's textures and replace them with files from mods (Xbox 360)" OFF)
 set(TENCHU_BIN "" CACHE FILEPATH "Optional path to Tenchu (USA v1.1) .bin for Xbox button patch verification")
 
 # Portable PS1 Runtime
@@ -18,6 +19,7 @@ set(RUNTIME_SOURCES
     runtime/bios/psx_bios.cpp
     runtime/gpu/psx_gpu.cpp
     runtime/gpu/psx_hd_ui.cpp
+    runtime/gpu/psx_texpack.cpp
     runtime/debug/tenchu_debug.cpp
     runtime/gte/psx_gte.cpp
     runtime/gte/psx_pgxp.cpp
@@ -109,6 +111,12 @@ if(TENCHU_MOD_HD_TEXT)
     target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_HD_TEXT=1)
 else()
     target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_HD_TEXT=0)
+endif()
+
+if(TENCHU_MOD_TEXTURE_PACK)
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_TEXTURE_PACK=1)
+else()
+    target_compile_definitions(psx_runtime PUBLIC TENCHU_MOD_TEXTURE_PACK=0)
 endif()
 
 if(TENCHU_MOD_3D_ITEMS AND NOT EXISTS "${CMAKE_SOURCE_DIR}/runtime/mods/items_3d_data.inc")

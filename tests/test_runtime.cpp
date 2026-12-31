@@ -1,3 +1,4 @@
+#include "gpu/psx_texpack.h"
 #include "cpu/psx_context.h"
 #include "cpu/psx_mem.h"
 #include "gte/psx_gte.h"
@@ -1143,6 +1144,44 @@ int main() {
         CHECK(slot.samples(336, 487, 16, 1), "Stale check: palette overwrite");
         CHECK(!slot.samples(336, 256, 16, 16) && !slot.samples(320, 288, 16, 16) && !slot.samples(640, 0, 64, 64),
               "Stale check: unrelated writes are ignored");
+    }
+
+    // Texture pack: a piece of a page is known by its texels and, apart, by its colours.
+    {
+        static uint16_t vram[1024 * 512];
+        for (int i = 0; i < 16; ++i) vram[487 * 1024 + 336 + i] = (uint16_t)(i * 0x421);
+        for (int v = 0; v < 64; ++v)
+            for (int w = 0; w < 16; ++w) vram[(256 + v) * 1024 + 320 + w] = (uint16_t)(v * 273 + w * 7);
+        psx_texpack::Rect r;
+        CHECK(psx_texpack::rect_from_uv(0x0015, (uint16_t)((487u << 6) | 21u), 0, 0, 63, 63, r) && r.w == 64 && r.h == 64,
+              "Texture pack: polygon corners name the last texel");
+        psx_texpack::Rect s;
+        CHECK(psx_texpack::rect_from_uv(0x0015, r.clut, 0, 0, 64, 64, s) && s.w == 64 && s.h == 64,
+              "Texture pack: rectangles name the texel after it");
+        CHECK(!psx_texpack::rect_from_uv(0x0015, r.clut, 0, 0, 3, 3, s) && !psx_texpack::rect_from_uv(0x0015, r.clut, 224, 0, 287, 63, s),
+              "Texture pack: tiny or out of page pieces are left alone");
+        const psx_texpack::Hash a = psx_texpack::hash_rect(vram, r);
+        vram[487 * 1024 + 336 + 5] ^= 0x1F; // another palette of the same picture
+        const psx_texpack::Hash b = psx_texpack::hash_rect(vram, r);
+        CHECK(a.texels == b.texels && a.palette != b.palette, "Texture pack: the palette is hashed apart");
+        vram[(256 + 3) * 1024 + 320 + 2] ^= 0x1111;
+        CHECK(psx_texpack::hash_rect(vram, r).texels != a.texels, "Texture pack: a changed texel changes the hash");
+
+        std::vector<uint32_t> pixels, back;
+        psx_texpack::decode_rect(vram, r, pixels);
+        int w = 0, h = 0;
+        CHECK(psx_texpack::write_tga("texpack_test.tga", r.w, r.h, pixels.data()) &&
+              psx_texpack::read_tga("texpack_test.tga", w, h, back) && w == 64 && h == 64 && back == pixels,
+              "Texture pack: a saved texture is read back unchanged");
+        // run-length encoded, bottom-up, 24-bit: what some editors write
+        const uint8_t rle[] = { 0,0,10, 0,0,0,0,0, 0,0,0,0, 2,0, 2,0, 24, 0,  0x81, 1,2,3,  0x01, 4,5,6, 7,8,9 };
+        FILE* f = std::fopen("texpack_test.tga", "wb");
+        std::fwrite(rle, 1, sizeof(rle), f);
+        std::fclose(f);
+        CHECK(psx_texpack::read_tga("texpack_test.tga", w, h, back) && w == 2 && h == 2 && back[0] == 0xFF060504u &&
+              back[1] == 0xFF090807u && back[2] == 0xFF030201u && back[3] == 0xFF030201u,
+              "Texture pack: run-length encoded bottom-up TGA");
+        std::remove("texpack_test.tga");
     }
 
     if (g_failures == 0) {

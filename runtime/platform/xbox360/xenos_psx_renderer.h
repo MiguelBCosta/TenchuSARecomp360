@@ -9,6 +9,12 @@ struct PsxGpu;
 #include <xsdk/shader.h>
 #include <xsdk/texture.h>
 #include "gpu/psx_hd_ui.h"
+#if TENCHU_MOD_TEXTURE_PACK
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "gpu/psx_texpack.h"
+#endif
 
 struct PsxXenosStats {
     uint32_t prims = 0;
@@ -107,6 +113,18 @@ private:
     TexEntry tex_cache_[kTexCacheSlots] = {};
     int16_t tex_hash_[kTexHashBuckets] = {};
     HdTexSlot hd_sheets_[psx_hd_ui::kSheetCount] = {};
+#if TENCHU_MOD_TEXTURE_PACK
+    struct PackRect { uint64_t key = 0; uint32_t gens = 0; int32_t slot = -1; };
+    struct PackTexture { XsdkTexture tex = {}; bool has_stp0 = false; bool has_stp1 = false; };
+    void pack_init();
+    void pack_shutdown();
+    int32_t pack_lookup(const PsxGpu& gpu, const psx_texpack::Rect& rect); // replacement, or -1
+    int32_t pack_resolve(const PsxGpu& gpu, const psx_texpack::Rect& rect);
+    std::vector<PackRect> pack_rects_;
+    std::vector<PackTexture> pack_textures_;
+    std::unordered_map<uint64_t, int32_t> pack_known_; // picture hash -> replacement, or -1
+    std::string pack_capture_dir_;                     // empty unless capturing
+#endif
     XsdkTexture hd_badges_tex_ = {};
     bool hd_badges_ready_ = false;
 #if TENCHU_MOD_HD_TEXT
