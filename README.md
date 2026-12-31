@@ -1,195 +1,198 @@
-# Tenchu: Stealth Assassins — recompilação estática (PC e Xbox 360 RGH)
+# Tenchu: Stealth Assassins — static recompilation (PC and Xbox 360 RGH)
 
-Recompila o *Tenchu* de PS1 (**USA v1.1, `SLUS_007.06`**) para C++. **O objetivo principal é o Xbox 360:** gerar um `.xex` para consoles RGH. Como consequência, o mesmo código também gera um executável nativo para Windows.
-
-**[Read in English](README.en.md)**
+**[Leia em português](README.pt-BR.md)**
 
 > [!IMPORTANT]
-> **A maior parte deste projeto foi desenvolvida por inteligência artificial** (assistentes de programação como o Claude, da Anthropic), com direção e testes de uma pessoa. Nem todo o código passou por revisão humana: leia antes de confiar nele ou reutilizá-lo.
+> **This project made massive use of artificial intelligence.** Most of the code, the tools, the Blender scenes, the pictures and this documentation were produced by AI coding assistants (such as Claude, by Anthropic), with one person directing and testing. Much of it has not been reviewed by a human: read it before you rely on it or reuse it.
 
-**Este repositório não contém arquivos do jogo.** Nada de disco, código recompilado, texturas, modelos ou saves: tudo é gerado na sua máquina, a partir do seu próprio disco. O modo HD traz, porém, material baseado no jogo: frases em inglês e a história em japonês transcritas, e imagens renderizadas a partir dos cenários (ver **Aviso legal**).
+> [!WARNING]
+> **Nothing here has been verified on a physical Xbox 360.** There are no tests, photos, videos or performance numbers from a real console. All the testing and every screenshot come from the Xenia Canary emulator (and from the PC build). Treat running on real hardware as unproven.
 
-![Fase 1 no port, sem mods à esquerda e com mods à direita](media/readme/gameplay-street.jpg)
+Recompiles the PS1 game *Tenchu: Stealth Assassins* (**USA v1.1, `SLUS_007.06`**) into C++. **The main goal is the Xbox 360:** an `.xex` for RGH consoles. As a consequence, the same code also builds a native Windows executable.
 
-## Não é um emulador
+**This repository contains no game files.** No disc data, recompiled code, textures, models or saves: everything is generated on your machine, from your own disc. HD mode does ship material based on the game, though: English lines and the Japanese story typed out, and pictures rendered from the stages (see **Legal**).
 
-O código MIPS do jogo é **traduzido para C++ antes de compilar** (recompilação estática) e vira código nativo do PC ou do Xbox 360. Não há interpretador de CPU rodando.
+![Stage 1 in the port, without mods on the left and with mods on the right](media/readme/gameplay-street.jpg)
 
-O que o jogo esperava do hardware do PlayStation é reimplementado por um runtime próprio: a GPU desenha pela placa de vídeo do console, e o GTE, o SPU (som), o MDEC (vídeo) e as chamadas de BIOS são refeitos em código. A leitura do CD foi **removida**: o jogo lê arquivos direto.
+## This is not an emulator
 
-## O que já vem no port
+The game's MIPS code is **translated to C++ before compiling** (static recompilation) and becomes native PC or Xbox 360 code. There is no CPU interpreter.
 
-Vale para qualquer compilação, sem nenhum mod:
+What the game expected from the PlayStation hardware is reimplemented by a runtime written for it: the GPU draws with the console's graphics chip, and the GTE, the SPU (sound), the MDEC (video) and the BIOS calls are redone in code. CD access was **removed**: the game reads plain files.
 
-- Renderização em 720p no Xbox 360, com vértices precisos (PGXP, sem o tremor dos polígonos) e depth buffer
-- Distância de visão estendida, com neblina
-- Ícones de botões do Xbox no lugar dos do PlayStation (`--no-xbox-buttons` mantém os originais)
-- "Press A to continue" no briefing, para dar tempo de ler
-- Memory card em `.mcr`, salvo no armazenamento do console
-- Vibração no Xbox 360 (ligue em *Options > Feedback*)
-- Finais do jogo (`ENDING.EXE` também é recompilado)
-- Roda a partir dos arquivos extraídos (pasta `disc`), sem precisar do `.bin` para jogar
-- Sem a espera do drive: dados, músicas, vozes e vídeos são lidos dos arquivos
-- Reamostragem de áudio melhor em efeitos, música e vídeos (`--linear-audio` volta à antiga)
-- Menu de debug: imortal, matar com 1 golpe, liberar todos os itens (`--no-debug-menu` remove)
+## Built into the port
+
+In every build, with no mods:
+
+- 720p rendering on Xbox 360, with precise vertices (PGXP, no polygon wobble) and a depth buffer
+- Extended view distance, with fog
+- Xbox button icons in place of the PlayStation ones (`--no-xbox-buttons` keeps the originals)
+- "Press A to continue" on the briefing, so there is time to read it
+- Memory card as `.mcr`, saved to the console's storage
+- Controller vibration on Xbox 360 (turn it on in *Options > Feedback*)
+- The game endings (`ENDING.EXE` is recompiled too)
+- Plays from the extracted files (a `disc` folder): no `.bin` needed to run
+- No drive wait: data, music, voices and videos are read from the files
+- Better audio resampling for effects, music and videos (`--linear-audio` restores the old one)
+- Debug menu: invincibility, one-hit kills, unlock all items (`--no-debug-menu` removes it)
 
 ## Mods
 
-Todos são **opcionais, escolhidos na compilação e desligados por padrão**. Sem eles, o jogo mantém o visual original.
+All of them are **optional, chosen at build time and off by default**. Without them the game keeps its original look.
 
-| Mod | Opção | O que muda | Alvo |
+| Mod | Option | What it changes | Target |
 |---|---|---|---|
-| [Modo HD](#modo-hd-opcional-só-xbox-360) | `--hd-text` | Textos, fundos dos menus, pergaminho e introduções em alta resolução | Xbox 360 |
-| [Troca de texturas](#troca-de-texturas-opcional-só-xbox-360) | `--texture-pack` | Captura as texturas do cenário e usa as suas no lugar | Xbox 360 |
-| [Iluminação experimental](#iluminação-experimental-opcional-só-xbox-360) | `--pbr` | Mapas de normal, lanternas tremulando e luar | Xbox 360 |
+| [HD mode](#hd-mode-optional-xbox-360-only) | `--hd-text` | High resolution text, menu backgrounds, stage scroll and introductions | Xbox 360 |
+| [Texture replacement](#texture-replacement-optional-xbox-360-only) | `--texture-pack` | Captures the scenery textures and uses yours instead | Xbox 360 |
+| [Experimental lighting](#experimental-lighting-optional-xbox-360-only) | `--pbr` | Normal maps, flickering lanterns and moonlight | Xbox 360 |
 
-## Comparações
+## Comparisons
 
-À esquerda, o port **sem mods**; à direita, **com os três**. As capturas são do emulador Xenia Canary, não de um console, e o lado esquerdo já tem as melhorias acima (não é um PlayStation).
+Left: the port **without mods**. Right: **with all three**. The screenshots come from the Xenia Canary emulator, not from a console, and the left side already has the improvements above (it is not a PlayStation).
 
-> As texturas de cenário HD que aparecem nas capturas de jogo **não vêm no repositório**, nem os mapas de normal da calçada e da rua. Vêm apenas os mapas do muro, que são feitos do zero. Sem arquivos seus, as texturas continuam as originais, com a iluminação e os mapas gerados automaticamente.
+> The HD scenery textures seen in the gameplay shots **are not in the repository**, and neither are the normal maps of the pavement and street. Only the wall maps are, which are made from scratch. With no files of your own the textures stay original, with the lighting and automatically generated maps.
 
-**Seleção de personagem**: sala refeita no Blender, nomes e botões redesenhados.
+**Character selection**: room rebuilt in Blender, names and buttons redrawn.
 
-![Seleção de personagem](media/readme/character.jpg)
+![Character selection](media/readme/character.jpg)
 
-**Seleção de fases**: pergaminho em alta resolução e foto nova da fase. O mapa em HD da captura não vem no repositório; para usar o seu, veja [Modo HD](#modo-hd-opcional-só-xbox-360).
+**Stage selection**: high resolution scroll and a new stage photo. The HD map in the shot is not in the repository; to use one of your own, see [HD mode](#hd-mode-optional-xbox-360-only).
 
-![Seleção de fases](media/readme/stage-select.jpg)
+![Stage selection](media/readme/stage-select.jpg)
 
-**Introdução da fase**: imagem noturna renderizada a partir do cenário, no lugar da cena original.
+**Stage introduction**: a night picture rendered from the stage, in place of the original scene.
 
-![Introdução da fase 1](media/readme/intro.jpg)
+![Stage 1 introduction](media/readme/intro.jpg)
 
-**Seleção de itens**: fundo novo, texto em alta resolução.
+**Item selection**: new background, high resolution text.
 
-![Seleção de itens](media/readme/items.jpg)
+![Item selection](media/readme/items.jpg)
 
-**Briefing**: texto redesenhado com fonte em alta resolução.
+**Briefing**: text redrawn with a high resolution font.
 
 ![Briefing](media/readme/briefing.jpg)
 
-**Jogo (fase 1)**: calçada, meio-fio, rua e muro com texturas novas, mapas de normal e lanternas.
+**Gameplay (stage 1)**: new textures for pavement, curb, street and wall, normal maps and lanterns.
 
-![Início da fase 1](media/readme/gameplay-start.jpg)
+![Start of stage 1](media/readme/gameplay-start.jpg)
 
-![Rua da fase 1](media/readme/gameplay-street.jpg)
+![Stage 1 street](media/readme/gameplay-street.jpg)
 
-É um projeto em andamento, testado principalmente no Xenia Canary. Os mods ainda não foram testados num console.
+This is a work in progress, tested mainly on Xenia Canary. Neither the port nor the mods have been verified on a console.
 
-## Modo HD (opcional, só Xbox 360)
+## HD mode (optional, Xbox 360 only)
 
-Compile com `--hd-text`. Briefings, descrições e nomes de itens, telas de seleção, pergaminho das fases e títulos são redesenhados em alta resolução; sem a opção, o jogo fica como o original.
+Build with `--hd-text`. Briefings, item names and descriptions, the selection screens, the stage scroll and the titles are redrawn in high resolution; without the option the game looks like the original.
 
-O modo lê imagens da pasta `mods` ao lado do `.xex`. Sem o arquivo, o jogo mostra a imagem original.
+The mode reads pictures from the `mods` folder next to the `.xex`. When a file is missing the game shows its own picture.
 
-O projeto traz em `assets/hd` fotos noturnas das dez fases (no pergaminho e nas introduções), o texto japonês das introduções em alta resolução (e em `.txt`), os fundos das seleções de item e de personagem e o pergaminho. Com o Pillow instalado (`pip install pillow`), o assistente as copia para `saida\xbox360\mods`. Para instalar à mão:
+The project ships, in `assets/hd`, night pictures of the ten stages (on the scroll and behind the introductions), the Japanese introduction text in high resolution (and as `.txt`), the item and character selection backgrounds and the scroll. With Pillow installed (`pip install pillow`), the assistant copies them to `output\xbox360\mods`. To install them by hand:
 
 ```powershell
-python tools/install_pictures.py D:\saida\xbox360\mods
+python tools/install_pictures.py D:\output\xbox360\mods
 ```
 
-Para trocar por imagens suas, use os comandos abaixo, que gravam em `dist/xbox360/mods`:
+To use pictures of your own instead, run the commands below, which write to `dist/xbox360/mods`:
 
-| O que troca | Comando |
+| Replaces | Command |
 |---|---|
-| Fundo da seleção de itens | `python tools/make_background.py sala.png` |
-| Fundo da seleção de personagem | `python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw` |
-| Mapa da seleção de fases | `python tools/make_background.py mapa.png dist/xbox360/mods/fundo_mapa.raw` |
-| Pergaminho | `python tools/make_background.py pergaminho.png --scroll` |
-| Foto de uma fase no pergaminho | `python tools/make_background.py foto.png --fase 1` |
-| Imagem da introdução de uma fase | `python tools/make_background.py foto.png --intro 1` |
-| Texto japonês da introdução | `python tools/make_intro_text.py texto.txt fonte.ttf 1` |
+| Item selection background | `python tools/make_background.py room.png` |
+| Character selection background | `python tools/make_background.py dojo.png dist/xbox360/mods/fundo_personagem.raw` |
+| Stage selection map | `python tools/make_background.py map.png dist/xbox360/mods/fundo_mapa.raw` |
+| Scroll | `python tools/make_background.py scroll.png --scroll` |
+| A stage's photo on the scroll | `python tools/make_background.py photo.png --fase 1` |
+| The picture behind a stage introduction | `python tools/make_background.py photo.png --intro 1` |
+| The Japanese introduction text | `python tools/make_intro_text.py text.txt font.ttf 1` |
 
-`--fase` usa o número da fase. `--intro` e o texto da introdução usam o número do arquivo do jogo, que nem sempre é o da fase:
+`--fase` takes the stage number. `--intro` and the introduction text take the game's file number, which is not always the stage number:
 
-| Fase | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| Stage | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Número | 1 | 2 | 3 | 10 | 11 | 4 | 5 | 6 | 7 | 8 |
+| Number | 1 | 2 | 3 | 10 | 11 | 4 | 5 | 6 | 7 | 8 |
 
-No texto, cada linha é uma coluna, e a primeira é a da direita. A fonte não vem no projeto; uma de pincel japonesa de licença livre, como a Yuji Syuku, funciona bem.
+In the text file each line is a column, the first being the rightmost. No font for it is included; a freely licensed Japanese brush font such as Yuji Syuku works well.
 
-## Troca de texturas (opcional, só Xbox 360)
+## Texture replacement (optional, Xbox 360 only)
 
-Compile com `--texture-pack`. O jogo passa a reconhecer cada textura do cenário 3D pelo conteúdo e usa a sua versão quando houver um arquivo com o nome dela. Menus e imagens 2D ficam de fora (são do modo HD).
+Build with `--texture-pack`. The game then recognises each texture of the 3D scenery by its contents and uses your version when there is a file with its name. Menus and 2D pictures are left out (they belong to HD mode).
 
-1. **Capturar:** crie o arquivo `mods/texturas/capturar.txt` ao lado do `.xex` e jogue. Cada textura vista é salva em `mods/texturas/capturadas` como TGA, e `lista.txt` diz o tamanho e a origem de cada uma. No console, se a pasta do jogo for só de leitura, vão para `hdd:\TenchuRecomp\texturas`. Depois, apague `capturar.txt`.
-2. **Editar:** altere a imagem em qualquer editor e salve como **TGA de 32 ou 24 bits** em `mods/texturas`, com o mesmo nome. Largura e altura devem ser potências de dois (64, 128, 256...), até 1024; pode ser bem maior que a original.
-3. **Jogar:** a substituta entra no lugar da original.
+1. **Capture:** create the file `mods/texturas/capturar.txt` next to the `.xex` and play. Every texture seen is saved in `mods/texturas/capturadas` as TGA, and `lista.txt` gives the size and origin of each. On a console whose game folder is read-only they go to `hdd:\TenchuRecomp\texturas`. Delete `capturar.txt` afterwards.
+2. **Edit:** change the picture in any editor and save it as a **32 or 24-bit TGA** in `mods/texturas`, under the same name. Width and height must be powers of two (64, 128, 256...), up to 1024; it can be much larger than the original.
+3. **Play:** your file takes the place of the original.
 
-O nome tem duas partes, `desenho_paleta.tga`. O jogo usa o mesmo desenho com paletas diferentes: um arquivo só com a primeira parte (`desenho.tga`) vale para todas elas.
+The name has two parts, `picture_palette.tga`. The game reuses a picture with different palettes: a file named with the first part only (`picture.tga`) serves them all.
 
-A transparência segue a do PS1: alfa 0 é invisível, 128 é semitransparente e 255 é sólido.
+Transparency follows the PS1: alpha 0 is invisible, 128 is semi-transparent and 255 is solid.
 
-As imagens capturadas são do jogo: não as distribua.
+The captured pictures belong to the game: do not distribute them.
 
-## Iluminação experimental (opcional, só Xbox 360)
+## Experimental lighting (optional, Xbox 360 only)
 
-Compile com `--pbr` (liga junto a troca de texturas). É um **teste**, não um PBR completo: cada textura do cenário ganha um mapa de normal, e três lanternas mais o luar iluminam paredes, pisos e telhados, com um brilho especular simples. A luz pintada pelo jogo continua por baixo.
+Build with `--pbr` (it turns texture replacement on too). It is a **test**, not full PBR: each scenery texture gets a normal map, and three lanterns plus the moon light walls, floors and roofs, with a simple specular highlight. The light the game painted stays underneath.
 
-- **Lanternas:** posições em `mods/pbr/luzes.txt` (`x y z raio`, em unidades do jogo, y para baixo). O arquivo que acompanha o projeto (`assets/pbr/luzes.txt`) é da **fase 1**; nas outras fases só o luar atua.
-- **Ajustes:** `mods/pbr/ajustes.txt` (modelo em `assets/pbr`) muda luz ambiente, cor e força das lanternas e do luar e o alcance, **com o jogo rodando**; o relevo e o brilho valem ao abrir o jogo.
-- **Chama:** as lanternas tremulam (`chama` no `ajustes.txt`; 0 deixa a luz parada).
-- **Mapas de normal:** gerados automaticamente. O material é estimado pelas cores e pelo veio: pedra ganha juntas fundas, madeira ganha veio e frestas, reboco e papel ficam quase lisos. Para usar o seu, salve `mods/pbr/<desenho>_n.tga`, com o nome da primeira parte da textura capturada.
-- **Mapas que vêm no projeto:** só os do muro branco da fase 1 (`assets/pbr/*_n.tga`), feitos apenas com ruído por `tools/make_wall_normals.py`; o assistente os copia. Mapas calculados a partir das texturas do jogo, como os da calçada e da rua nas capturas, não são distribuídos.
-- **Limites:** sem sombras; as normais do cenário são por triângulo; personagens e peças pequenas não recebem a luz. Não testado num console.
+- **Lanterns:** places in `mods/pbr/luzes.txt` (`x y z radius`, in game units, y pointing down). The file shipped with the project (`assets/pbr/luzes.txt`) is for **stage 1**; in other stages only the moonlight acts.
+- **Tuning:** `mods/pbr/ajustes.txt` (a template is in `assets/pbr`; its comments are in Portuguese) sets ambient light, the colour and strength of lanterns and moon, and their reach, **while the game runs**; relief (`relevo`) and highlights (`brilho`) apply when the game starts.
+- **Flame:** the lanterns flicker (`chama` in `ajustes.txt`; 0 keeps the light steady).
+- **Normal maps:** made automatically. The material is guessed from colours and grain: stone gets deep joints, wood gets grain and seams, plaster and paper stay almost flat. To use your own, save `mods/pbr/<picture>_n.tga`, named after the first part of the captured texture.
+- **Maps shipped with the project:** only those of the white wall of stage 1 (`assets/pbr/*_n.tga`), made from noise alone by `tools/make_wall_normals.py`; the assistant copies them. Maps computed from the game's textures, like those of the pavement and street in the shots, are not distributed.
+- **Limits:** no shadows; scenery normals are per triangle; characters and small pieces are not lit. Not tested on a console.
 
-## Limitações conhecidas
+## Known limitations
 
-- Os mods só existem no Xbox 360; o alvo PC é uma janela simples, sem eles.
-- Os mods não foram testados num console real.
-- A iluminação é um teste: lanternas posicionadas só na fase 1, sem sombras, e personagens não recebem a luz.
-- Com a iluminação, paredes longas e distantes podem mostrar faixas entre os polígonos. A causa ainda não foi investigada.
-- As transcrições do japonês das introduções não foram revisadas por quem lê japonês.
-- Não há tradução ainda.
-- Há código para mostrar os itens do chão em 3D (`TENCHU_MOD_3D_ITEMS`), mas os modelos não são distribuídos, então essa opção não compila a partir do repositório.
+- The mods exist on Xbox 360 only; the PC target is a simple window without them.
+- Nothing has been verified on a real console.
+- The lighting is a test: lanterns are placed in stage 1 only, there are no shadows and characters are not lit.
+- With the lighting on, long distant walls can show bands between polygons. The cause has not been looked into yet.
+- The transcriptions of the Japanese introductions have not been checked by a Japanese reader.
+- There is no translation yet.
+- There is code to draw floor pickups in 3D (`TENCHU_MOD_3D_ITEMS`), but the models are not distributed, so that option does not build from the repository.
 
-## Requisitos
+## Requirements
 
-| Para | Instale |
+| For | Install |
 |---|---|
-| Qualquer alvo | [Python 3](https://www.python.org/) e o seu disco em `.bin/.cue` |
-| PC | [CMake](https://cmake.org/) e [MinGW-w64](https://www.mingw-w64.org/) (Ninja recomendado) |
-| Xbox 360 | [Docker Desktop](https://www.docker.com/) **ou** [WSL](https://learn.microsoft.com/windows/wsl/install) com Debian 13 (`wsl --install -d Debian`) |
+| Any target | [Python 3](https://www.python.org/) and your disc as `.bin/.cue` |
+| PC | [CMake](https://cmake.org/) and [MinGW-w64](https://www.mingw-w64.org/) (Ninja recommended) |
+| Xbox 360 | [Docker Desktop](https://www.docker.com/) **or** [WSL](https://learn.microsoft.com/windows/wsl/install) with Debian 13 (`wsl --install -d Debian`) |
 
-## Compilar
+## Building
 
-Dê dois cliques em `compilar.bat`, aponte a **pasta do jogo** e a **pasta de saída**, escolha o alvo e clique em *Compilar*.
+Double-click `compilar.bat`, choose the **game folder** and the **output folder**, pick a target and click *Compilar* (the window is in Portuguese).
 
-Ou pela linha de comando:
+Or from the command line:
 
 ```powershell
-python tools/build.py --game "D:\meu-tenchu" --out "D:\saida" --target pc
+python tools/build.py --game "D:\my-tenchu" --out "D:\output" --target pc
 ```
 
-`--target` aceita `pc`, `xbox360` ou `both`. Outras opções: `--compiler auto|docker|wsl` (compilador do Xbox 360), `--hd-text` (ver **Modo HD** acima), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <pasta bin>`.
+`--target` takes `pc`, `xbox360` or `both`. Other options: `--compiler auto|docker|wsl` (Xbox 360 compiler), `--hd-text` (see **HD mode** above), `--no-xbox-buttons`, `--no-debug-menu`, `--mingw <bin folder>`.
 
-A primeira compilação para Xbox 360 monta o compilador, e isso demora bastante. As seguintes são rápidas. Em `auto`, o assistente usa o que já estiver pronto.
+The first Xbox 360 build creates the compiler, which takes a long time. Later builds are fast. With `auto`, the assistant uses whatever is already set up.
 
-No WSL, abra a distro uma vez antes, para criar o usuário. O assistente instala como root os pacotes que faltarem (`build-essential`, `cmake`, `ninja-build` e outros) e guarda o compilador em `~/xsdk-gcc`, dentro da distro.
+For WSL, open the distribution once beforehand to create your user. The assistant installs any missing packages as root (`build-essential`, `cmake`, `ninja-build` and others) and keeps the compiler in `~/xsdk-gcc`, inside the distribution.
 
-## Jogar
+## Playing
 
-- **PC:** `saida\pc\jogar.bat`. Os dados do jogo ficam em `saida\pc\disc`.
-- **Xbox 360 / Xenia:** copie a pasta `saida\xbox360` (contém o `.xex` e a pasta `disc`) e execute `tenchu360.xex`.
+- **PC:** `output\pc\jogar.bat`. The game data is in `output\pc\disc`.
+- **Xbox 360 / Xenia:** copy the `output\xbox360` folder (the `.xex` and the `disc` folder) and run `tenchu360.xex`.
 
-Menu de debug: segure **LB + RB + Back** (no PC, **Q + E + Espaço**).
+Debug menu: hold **LB + RB + Back** (on PC, **Q + E + Space**).
 
-## Organização
+## Layout
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `runtime/` | Runtime do PS1 (CPU, GPU, GTE, SPU, BIOS), leitura do disco, substituições das rotinas do jogo e plataformas PC e Xbox 360 |
-| `tools/` | Recompilador MIPS → C++, extração do disco e assistente de compilação |
-| `tests/` | Testes unitários (`test_runtime` e `test_runtime_be`) |
-| `docker/` | Ambiente do compilador Xbox 360, baseado no [xsdk](https://github.com/xenosworks/xsdk) |
+| `runtime/` | PS1 runtime (CPU, GPU, GTE, SPU, BIOS), disc reading, replacements for game routines and the PC and Xbox 360 platforms |
+| `tools/` | MIPS → C++ recompiler, disc extraction and build assistant |
+| `tests/` | Unit tests (`test_runtime` and `test_runtime_be`) |
+| `docker/` | Xbox 360 compiler environment, based on [xsdk](https://github.com/xenosworks/xsdk) |
 
-## Aviso legal
+## Legal
 
-Projeto de fãs, sem fins comerciais e sem vínculo com os detentores da marca. As imagens e os textos de `assets/hd`, assim como as frases transcritas no código, derivam do jogo, pertencem aos seus donos e serão retirados a pedido deles. *Tenchu* é marca e obra de seus respectivos donos; Xbox é marca da Microsoft e PlayStation, da Sony. Use apenas cópias que você possui legalmente. Material de terceiros está listado em [NOTICE](NOTICE).
+A non-commercial fan project, not affiliated with the rights holders. The pictures and texts in `assets/hd`, like the lines typed into the source, derive from the game, belong to their owners and will be removed at their request. *Tenchu* is a trademark and work of its respective owners; Xbox is a trademark of Microsoft and PlayStation of Sony. Only use copies you legally own. Third-party material is listed in [NOTICE](NOTICE).
 
-As capturas de tela em `media/readme` mostram o jogo e pertencem, nessa parte, aos seus donos; também serão retiradas a pedido deles.
+The screenshots in `media/readme` show the game and belong, in that part, to its owners; they too will be removed at their request.
 
-## Licença
+## License
 
-O código deste projeto está sob a licença [MIT](LICENSE). Ela não cobre o jogo, `assets/hd` nem materiais de terceiros.
+The source code of this project is under the [MIT](LICENSE) license. It does not cover the game, `assets/hd` or third-party material.
